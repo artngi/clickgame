@@ -1,0 +1,3268 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>激凸！チンポバトル 3D</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <link href="https://fonts.googleapis.com/css2?family=M+PLUS+Rounded+1c:wght@700;800;900&display=swap" rel="stylesheet" />
+  <style>
+    * {
+      box-sizing: border-box;
+      user-select: none;
+      -webkit-user-select: none;
+      -webkit-touch-callout: none;
+      touch-action: manipulation;
+    }
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: #0f172a;
+      font-family: 'M PLUS Rounded 1c', sans-serif;
+    }
+    #canvas-container {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      z-index: 1;
+    }
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+    .hud-layer {
+      position: fixed;
+      inset: 0;
+      z-index: 10;
+      pointer-events: none;
+      padding-top: env(safe-area-inset-top, 0px);
+      padding-bottom: env(safe-area-inset-bottom, 0px);
+      padding-left: env(safe-area-inset-left, 0px);
+      padding-right: env(safe-area-inset-right, 0px);
+      max-width: 100vw;
+      overflow-x: hidden;
+    }
+    .interactive {
+      pointer-events: auto;
+    }
+    /* 格ゲー風テキスト縁取り */
+    .text-stroke {
+      text-shadow:
+        -2px -2px 0 #0f172a,
+         2px -2px 0 #0f172a,
+        -2px  2px 0 #0f172a,
+         2px  2px 0 #0f172a,
+         0px  4px 8px rgba(0,0,0,0.65);
+    }
+    .text-stroke-sm {
+      text-shadow:
+        -1px -1px 0 #0f172a,
+         1px -1px 0 #0f172a,
+        -1px  1px 0 #0f172a,
+         1px  1px 0 #0f172a;
+    }
+    /* 押し心地のある3D風アーケードボタン */
+    .arcade-btn {
+      transition: transform 0.06s ease, box-shadow 0.06s ease, filter 0.1s ease;
+      box-shadow: 0 6px 0 rgba(0, 0, 0, 0.55), 0 10px 20px rgba(0, 0, 0, 0.4);
+    }
+    .arcade-btn:active, .arcade-btn.pressed {
+      transform: translateY(4px) scale(0.96);
+      box-shadow: 0 2px 0 rgba(0, 0, 0, 0.55), 0 4px 10px rgba(0, 0, 0, 0.4);
+      filter: brightness(1.15);
+    }
+    /* ポップアップアニメーション */
+    @keyframes floatUpFade {
+      0% { opacity: 0; transform: translate(-50%, 10px) scale(0.7); }
+      20% { opacity: 1; transform: translate(-50%, -10px) scale(1.1); }
+      80% { opacity: 1; transform: translate(-50%, -35px) scale(1.0); }
+      100% { opacity: 0; transform: translate(-50%, -55px) scale(0.9); }
+    }
+    .combat-popup {
+      position: absolute;
+      animation: floatUpFade 0.85s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+      pointer-events: none;
+      white-space: nowrap;
+      z-index: 30;
+    }
+    /* 決定的な瞬間のカットイン演出 */
+    .cinematic-cutin {
+      position: fixed; inset: 0; z-index: 90; pointer-events: none;
+      display: flex; align-items: center; justify-content: center;
+      overflow: hidden; isolation: isolate;
+      animation: cutinFade 1.05s ease-out forwards;
+    }
+    .cinematic-cutin.guardbreak { background: transparent; }
+    .cinematic-cutin.finisher { background: transparent; animation-duration: 1.75s; }
+    .cinematic-cutin::before, .cinematic-cutin::after {
+      content: ''; position: absolute; inset: -35%; transform: rotate(-12deg) scaleX(0);
+      background: linear-gradient(90deg, transparent 0%, rgba(255,255,255,.92) 48%, transparent 58%);
+      mix-blend-mode: screen; animation: cutinSlash .42s cubic-bezier(.12,.8,.2,1) both;
+    }
+    .cinematic-cutin::after { animation-delay: .12s; opacity: .55; transform: rotate(12deg) scaleX(0); }
+    .cutin-panel {
+      position: relative; z-index: 2; width: min(94vw, 900px); padding: 1.15rem .8rem;
+      text-align: center; transform: skewX(-8deg) scale(.72);
+      border-top: 4px solid rgba(255,255,255,.95); border-bottom: 4px solid rgba(255,255,255,.95);
+      background: linear-gradient(100deg, transparent, rgba(2,6,23,.88) 12%, rgba(15,23,42,.94) 50%, rgba(2,6,23,.88) 88%, transparent);
+      box-shadow: 0 0 42px rgba(255,255,255,.2);
+      animation: cutinPanel .42s cubic-bezier(.12,1.3,.3,1) both;
+    }
+    .cutin-kicker { color: #fef08a; font-size: clamp(12px, 2.8vw, 22px); font-weight: 900; letter-spacing: .32em; text-shadow: 0 2px 8px #000; }
+    .cutin-title { margin-top: .1em; color: white; font-size: clamp(38px, 10vw, 94px); line-height: 1.05; font-weight: 900; font-style: italic; letter-spacing: -.04em; text-shadow: 0 4px 0 #7f1d1d, 0 8px 24px rgba(0,0,0,.9), 0 0 28px rgba(255,255,255,.7); }
+    .finisher .cutin-title { color: #fff7ed; font-size: clamp(48px, 13vw, 124px); text-shadow: 0 4px 0 #991b1b, 0 9px 0 #450a0a, 0 0 22px #fb923c, 0 0 55px #ef4444; }
+    .cutin-sub { margin-top: .45rem; color: #e2e8f0; font-size: clamp(11px, 2.4vw, 18px); font-weight: 900; letter-spacing: .18em; text-shadow: 0 2px 6px #000; }
+    @keyframes cutinFade { 0% { opacity: 0; } 10%,70% { opacity: 1; } 100% { opacity: 0; } }
+    @keyframes cutinSlash { 0% { transform: rotate(-12deg) scaleX(0); } 35% { transform: rotate(-12deg) scaleX(1.3); } 100% { transform: rotate(-12deg) scaleX(1.3); opacity: 0; } }
+    @keyframes cutinPanel { 0% { transform: skewX(-8deg) translateX(-18%) scale(.45); opacity: 0; } 65% { transform: skewX(-8deg) translateX(1%) scale(1.04); opacity: 1; } 100% { transform: skewX(-8deg) translateX(0) scale(1); opacity: 1; } }
+
+    /* スクロールバー装飾 */
+    ::-webkit-scrollbar {
+      width: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: rgba(15, 23, 42, 0.5);
+      border-radius: 9999px;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: rgba(249, 115, 22, 0.7);
+      border-radius: 9999px;
+    }
+  </style>
+</head>
+<body>
+  <!-- 3Dキャンバス背景 -->
+  <div id="canvas-container"></div>
+
+  <!-- 戦闘中のフローティング通知・状態バッジレイヤー -->
+  <div id="fx-layer" class="hud-layer overflow-hidden">
+    <!-- プレイヤー頭上状態バッジ -->
+    <div id="p1-status-badge" class="hidden absolute top-[23%] left-[22%] -translate-x-1/2 flex flex-col items-center gap-1 transition-all duration-75">
+      <div id="p1-action-tag" class="px-3 py-1 rounded-full text-xs sm:text-sm md:text-base font-black tracking-wider bg-slate-900/90 text-white border-2 border-slate-500 shadow-lg">
+        ニュートラル
+      </div>
+    </div>
+
+    <!-- BOT頭上状態バッジ -->
+    <div id="p2-status-badge" class="hidden absolute top-[23%] right-[22%] translate-x-1/2 flex flex-col items-center gap-1 transition-all duration-75">
+      <div id="p2-action-tag" class="px-3 py-1 rounded-full text-xs sm:text-sm md:text-base font-black tracking-wider bg-slate-900/90 text-white border-2 border-slate-500 shadow-lg">
+        ニュートラル
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== メニュー画面 UI ==================== -->
+  <div id="menu-ui" class="hud-layer flex flex-col justify-between p-3 sm:p-5">
+    <!-- 上部バー：左上（プレイヤー情報＆戦績） / 右上（コイン＆サウンド） -->
+    <div class="flex items-start justify-between gap-1.5 sm:gap-2 w-full min-w-0">
+      <!-- 左上：プレイヤー情報 -->
+      <div class="interactive bg-slate-900/85 backdrop-blur-md border-2 border-slate-700/80 rounded-2xl p-2 sm:p-3.5 shadow-xl flex flex-col gap-1.5 sm:gap-2 min-w-0 max-w-[48vw] sm:max-w-xs shrink">
+        <div class="flex items-center gap-2">
+          <div class="w-8 h-8 sm:w-10 sm:h-10 rounded-xl bg-gradient-to-br from-orange-500 to-red-600 flex items-center justify-center text-lg sm:text-xl shadow-inner shrink-0">
+            🌭
+          </div>
+          <div class="min-w-0 flex-1">
+            <div class="text-[10px] sm:text-xs text-slate-400 font-bold">プレイヤー名</div>
+            <div class="flex items-center gap-1.5">
+              <span id="display-player-name" class="text-sm sm:text-base font-black text-white truncate">チャレンジャー</span>
+              <button id="btn-edit-name" class="px-1.5 py-0.5 text-[10px] sm:text-xs bg-slate-700 hover:bg-slate-600 text-amber-300 rounded-lg font-bold shrink-0">
+                変更
+              </button>
+            </div>
+          </div>
+        </div>
+        <div class="flex items-center justify-between gap-2 pt-1 border-t border-slate-700/70">
+          <span id="mini-record-summary" class="text-[11px] sm:text-xs text-slate-300 font-bold">0勝 0敗</span>
+          <button id="btn-open-stats" class="px-2.5 py-1 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-extrabold shadow transition">
+            📊 戦績確認
+          </button>
+        </div>
+      </div>
+
+      <!-- 右上：所持コイン & ミュート切替 -->
+      <div class="interactive flex items-center gap-1.5 sm:gap-2 shrink-0">
+        <button id="btn-toggle-sound" class="bg-slate-900/85 backdrop-blur-md border-2 border-slate-700/80 hover:border-slate-500 rounded-2xl p-2 sm:p-3 text-white text-sm sm:text-lg shadow-xl shrink-0" title="サウンド切替">
+          🔊
+        </button>
+        <div class="bg-slate-900/85 backdrop-blur-md border-2 border-amber-500/70 rounded-2xl px-2.5 py-1.5 sm:px-5 sm:py-2.5 shadow-xl flex items-center gap-1.5 sm:gap-2 shrink-0">
+          <span class="text-lg sm:text-2xl">🪙</span>
+          <div>
+            <div class="text-[9px] sm:text-xs text-amber-300/90 font-bold leading-none">所持コイン</div>
+            <div id="display-coins" class="text-sm sm:text-xl font-black text-amber-400 leading-tight">0</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 中央〜左側：タイトル＆ショップドロワー -->
+    <div class="flex flex-1 items-end justify-between my-2 pb-12 sm:pb-16 min-h-0 relative">
+      <!-- 左側：ショップボタン＆難しさ設定ボタン -->
+      <div class="interactive flex flex-col items-start gap-2">
+        <button id="btn-open-shop" class="arcade-btn w-48 sm:w-56 bg-gradient-to-b from-amber-400 via-orange-500 to-red-600 hover:from-amber-300 hover:to-red-500 text-white border-2 border-amber-200 rounded-2xl px-3.5 py-2.5 sm:px-4 sm:py-3 shadow-2xl flex items-center gap-2">
+          <span class="text-lg sm:text-xl">🛍️</span>
+          <div class="text-left min-w-0">
+            <div class="text-xs sm:text-sm font-black leading-tight">スキンショップ</div>
+            <div id="equipped-skin-badge" class="text-[10px] text-amber-100 font-bold leading-tight truncate">装備中: プレーンソーセージ</div>
+          </div>
+        </button>
+        <button id="btn-open-difficulty" class="arcade-btn w-48 sm:w-56 bg-gradient-to-b from-indigo-500 via-blue-600 to-slate-800 hover:from-indigo-400 hover:to-slate-700 text-white border-2 border-sky-200 rounded-2xl px-3.5 py-2.5 sm:px-4 sm:py-3 shadow-2xl flex items-center gap-2">
+          <span class="text-lg sm:text-xl">🎚️</span>
+          <div class="text-left min-w-0">
+            <div class="text-xs sm:text-sm font-black leading-tight">難しさ設定</div>
+            <div id="current-difficulty-badge" class="text-[10px] text-sky-100 font-bold leading-tight truncate">現在: 難しい</div>
+          </div>
+        </button>
+      </div>
+
+      <!-- 右側：タイトル＆ルール早見表 -->
+      <div class="hidden sm:flex flex-col items-end text-right max-w-xs md:max-w-sm pointer-events-none">
+        <div class="inline-block px-3 py-1 rounded-full bg-orange-500/20 border border-orange-400/50 text-orange-300 text-xs font-extrabold mb-1">
+          3D格闘アクション
+        </div>
+        <h1 class="text-3xl md:text-4xl font-black text-white text-stroke leading-tight mb-3">
+          激突<br><span class="text-orange-400">ソーセージ</span>バトル
+        </h1>
+        <div class="bg-slate-900/80 backdrop-blur-md border border-slate-700 rounded-2xl p-3 text-xs text-slate-200 space-y-1.5 shadow-xl">
+          <div class="font-extrabold text-amber-400">⚔️ 三すくみ有利不利</div>
+          <div>💥 <b>強攻撃</b>：高威力。溜め後半は弱攻撃に止められにくいが、ガードされると反撃の隙！</div>
+          <div>⚡ <b>弱攻撃</b>：発生が速く、強攻撃の溜め始めを止めやすい。ガードにも比較的安全！</div>
+          <div>🛡️ <b>ガード</b>：強攻撃を防いだら、硬直中に弱攻撃で反撃！</div>
+          <div class="pt-1 border-t border-slate-700/80 text-[11px] text-slate-300">
+            攻撃の種類を見極め、ガードと攻撃のタイミングを使い分けよう！
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 下部中央：プレイボタン -->
+    <div class="flex flex-col items-center justify-center pb-1 sm:pb-3">
+      <div class="sm:hidden text-center mb-2">
+        <h1 class="text-xl font-black text-white text-stroke">激突<span class="text-orange-400">ソーセージ</span>バトル</h1>
+      </div>
+      <button id="btn-start-match" class="interactive arcade-btn bg-gradient-to-b from-orange-400 via-orange-500 to-red-600 hover:from-orange-300 hover:to-red-500 text-white border-2 border-amber-200 rounded-3xl px-10 py-3.5 sm:px-14 sm:py-4 text-lg sm:text-2xl font-black tracking-wider flex items-center gap-3">
+        <span>⚔️</span>
+        <span id="btn-start-match-label">プレイ (VS 難しいBOT)</span>
+      </button>
+      <div class="mt-1.5 text-[11px] sm:text-xs text-slate-300 font-bold text-stroke-sm">
+        PC操作: [A/D・←/→]移動 ・ [Q/E]左右ステップ ・ [J/Z]弱攻撃 ・ [K/X]強攻撃 ・ [L/Space]ガード
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== 戦闘画面 UI ==================== -->
+  <div id="battle-ui" class="hud-layer hidden flex flex-col justify-between p-2.5 sm:p-4">
+    <!-- 上部HUD：双方HPバー・ガードゲージ・残り時間 -->
+    <div class="w-full max-w-5xl mx-auto min-w-0">
+      <div class="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-1.5 sm:gap-4 w-full">
+        <!-- プレイヤー（左側）ステータス -->
+        <div class="bg-slate-900/85 backdrop-blur-sm border-2 border-sky-500/70 rounded-2xl p-1.5 sm:p-2.5 shadow-lg min-w-0">
+          <div class="flex items-center justify-between gap-1 mb-1 min-w-0">
+            <span id="hud-p1-name" class="text-[11px] sm:text-sm font-black text-sky-300 truncate">プレイヤー</span>
+            <span id="hud-p1-hp-text" class="text-[10px] sm:text-sm font-black text-white shrink-0">1000 / 1000</span>
+          </div>
+          <!-- HPバー -->
+          <div class="w-full h-3.5 sm:h-5 bg-slate-800 rounded-full overflow-hidden border border-slate-600 p-0.5">
+            <div id="hud-p1-hp-bar" class="h-full bg-gradient-to-r from-emerald-400 to-lime-400 rounded-full transition-all duration-100" style="width: 100%;"></div>
+          </div>
+          <!-- ガードゲージ -->
+          <div class="mt-1.5 flex items-center gap-1.5">
+            <span class="text-[10px] sm:text-xs font-extrabold text-cyan-300 shrink-0">🛡️ガード</span>
+            <div class="flex-1 h-2 sm:h-2.5 bg-slate-800 rounded-full overflow-hidden border border-slate-700">
+              <div id="hud-p1-guard-bar" class="h-full bg-gradient-to-r from-cyan-400 to-blue-500 rounded-full transition-all duration-75" style="width: 100%;"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 中央：残り時間（3分 = 180秒） -->
+        <div class="bg-slate-900/90 border-2 border-amber-400 rounded-2xl px-3 py-1.5 sm:px-5 sm:py-2 text-center shadow-xl">
+          <div class="text-[10px] sm:text-xs font-extrabold text-amber-300 leading-none">TIME</div>
+          <div id="hud-timer" class="text-xl sm:text-3xl font-black text-white tracking-wider leading-tight">03:00</div>
+        </div>
+
+        <!-- BOT（右側）ステータス -->
+        <div class="bg-slate-900/85 backdrop-blur-sm border-2 border-rose-500/70 rounded-2xl p-1.5 sm:p-2.5 shadow-lg min-w-0">
+          <div class="flex items-center justify-between gap-1 mb-1 min-w-0">
+            <span id="hud-p2-hp-text" class="text-[10px] sm:text-sm font-black text-white shrink-0">1000 / 1000</span>
+            <span id="hud-p2-name" class="text-[11px] sm:text-sm font-black text-rose-400 truncate">難しいBOT</span>
+          </div>
+          <!-- HPバー（右寄せ減少） -->
+          <div class="w-full h-3.5 sm:h-5 bg-slate-800 rounded-full overflow-hidden border border-slate-600 p-0.5 flex justify-end">
+            <div id="hud-p2-hp-bar" class="h-full bg-gradient-to-l from-emerald-400 to-lime-400 rounded-full transition-all duration-100" style="width: 100%;"></div>
+          </div>
+          <!-- ガードゲージ -->
+          <div class="mt-1.5 flex items-center gap-1.5">
+            <div class="flex-1 h-2 sm:h-2.5 bg-slate-800 rounded-full overflow-hidden border border-slate-700 flex justify-end">
+              <div id="hud-p2-guard-bar" class="h-full bg-gradient-to-l from-cyan-400 to-blue-500 rounded-full transition-all duration-75" style="width: 100%;"></div>
+            </div>
+            <span class="text-[10px] sm:text-xs font-extrabold text-cyan-300 shrink-0">ガード🛡️</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- ギブアップ／メニューに戻る小ボタン -->
+      <div class="flex justify-center mt-1.5">
+        <button id="btn-quit-match" class="interactive px-3 py-0.5 rounded-full bg-slate-900/70 hover:bg-slate-800 text-slate-300 text-[11px] font-bold border border-slate-700">
+          ✕ 試合中断
+        </button>
+      </div>
+    </div>
+
+    <!-- 中央アナウンス（FIGHT! / KO! / TIME UP!） -->
+    <div id="center-banner" class="hidden fixed inset-0 flex items-center justify-center pointer-events-none z-20">
+      <div id="center-banner-text" class="text-5xl sm:text-7xl md:text-8xl font-black text-amber-400 text-stroke tracking-widest animate-bounce">
+        FIGHT!
+      </div>
+    </div>
+
+    <!-- 下部操作パネル：左側（移動系ボタン：左右ステップ＆左右移動）／右側（攻撃系ボタン：ガード・強攻撃・弱攻撃） -->
+    <div class="w-full flex items-end justify-between gap-2 pb-1 sm:pb-3 px-1.5 sm:px-5">
+      <!-- 画面左側：移動系ボタン（上に左右ステップボタン、下に左右移動ボタン） -->
+      <div class="interactive flex flex-col items-start gap-1.5 sm:gap-2.5">
+        <!-- 上段：左右ステップボタン（0.8秒クールタイム共有） -->
+        <div class="flex items-center gap-1.5 sm:gap-2.5">
+          <button id="ctrl-step-left" class="arcade-btn relative overflow-hidden w-16 h-13 sm:w-22 sm:h-16 md:w-24 md:h-18 rounded-2xl bg-gradient-to-b from-amber-400 to-orange-600 border-2 border-amber-100 text-white flex flex-col items-center justify-center py-1">
+            <div id="step-cd-bar-left" class="absolute inset-0 bg-slate-950/75 origin-bottom transition-transform duration-75" style="transform: scaleY(0);"></div>
+            <span class="relative z-10 text-sm sm:text-lg font-black leading-none">⚡◀</span>
+            <span class="relative z-10 text-[10px] sm:text-xs font-black mt-0.5">左ステップ</span>
+          </button>
+          <button id="ctrl-step-right" class="arcade-btn relative overflow-hidden w-16 h-13 sm:w-22 sm:h-16 md:w-24 md:h-18 rounded-2xl bg-gradient-to-b from-amber-400 to-orange-600 border-2 border-amber-100 text-white flex flex-col items-center justify-center py-1">
+            <div id="step-cd-bar-right" class="absolute inset-0 bg-slate-950/75 origin-bottom transition-transform duration-75" style="transform: scaleY(0);"></div>
+            <span class="relative z-10 text-sm sm:text-lg font-black leading-none">▶⚡</span>
+            <span class="relative z-10 text-[10px] sm:text-xs font-black mt-0.5">右ステップ</span>
+          </button>
+        </div>
+        <!-- 下段：左右移動ボタン（長押し移動） -->
+        <div class="flex items-center gap-1.5 sm:gap-2.5">
+          <button id="ctrl-move-left" class="arcade-btn w-16 h-16 sm:w-22 sm:h-22 md:w-24 md:h-24 rounded-2xl sm:rounded-3xl bg-gradient-to-b from-slate-600 to-slate-800 border-2 border-slate-300 text-white flex flex-col items-center justify-center">
+            <span class="text-xl sm:text-3xl font-black leading-none">◀</span>
+            <span class="text-[10px] sm:text-xs font-black mt-1">左移動</span>
+          </button>
+          <button id="ctrl-move-right" class="arcade-btn w-16 h-16 sm:w-22 sm:h-22 md:w-24 md:h-24 rounded-2xl sm:rounded-3xl bg-gradient-to-b from-slate-600 to-slate-800 border-2 border-slate-300 text-white flex flex-col items-center justify-center">
+            <span class="text-xl sm:text-3xl font-black leading-none">▶</span>
+            <span class="text-[10px] sm:text-xs font-black mt-1">右移動</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- 画面右側：攻撃系ボタン（ガード・強攻撃・弱攻撃） -->
+      <div class="interactive flex items-end gap-1.5 sm:gap-3">
+        <!-- ガードボタン（長押し対応） -->
+        <button id="ctrl-guard" class="arcade-btn w-16 h-22 sm:w-24 sm:h-28 md:w-28 md:h-32 rounded-2xl sm:rounded-3xl bg-gradient-to-b from-cyan-400 to-teal-600 border-2 border-cyan-100 text-white flex flex-col items-center justify-center py-2">
+          <span class="text-xl sm:text-3xl">🛡️</span>
+          <span class="text-xs sm:text-base md:text-lg font-black mt-0.5 sm:mt-1">ガード</span>
+          <span class="text-[9px] sm:text-[10px] font-bold text-cyan-100">長押し防御</span>
+        </button>
+
+        <div class="flex flex-col gap-1.5 sm:gap-3">
+          <!-- 強攻撃ボタン -->
+          <button id="ctrl-heavy" class="arcade-btn w-20 h-16 sm:w-28 sm:h-22 md:w-32 md:h-24 rounded-2xl sm:rounded-3xl bg-gradient-to-b from-red-500 via-rose-600 to-red-950 border-3 sm:border-4 border-yellow-300 ring-2 sm:ring-4 ring-red-500/50 text-white flex flex-col items-center justify-center">
+            <span class="text-xl sm:text-3xl drop-shadow-lg">💥🔥</span>
+            <span class="text-xs sm:text-base md:text-lg font-black tracking-wider">強攻撃</span>
+            <span class="text-[9px] sm:text-[10px] font-black text-yellow-100 hidden sm:inline">高威力・溜め</span>
+          </button>
+          <!-- 弱攻撃ボタン -->
+          <button id="ctrl-light" class="arcade-btn w-20 h-16 sm:w-28 sm:h-22 md:w-32 md:h-24 rounded-2xl sm:rounded-3xl bg-gradient-to-b from-cyan-300 via-sky-500 to-blue-800 border-3 sm:border-4 border-white ring-2 ring-cyan-300/60 text-white flex flex-col items-center justify-center">
+            <span class="text-xl sm:text-3xl drop-shadow-lg">⚡</span>
+            <span class="text-xs sm:text-base md:text-lg font-black tracking-wider">弱攻撃</span>
+            <span class="text-[9px] sm:text-[10px] font-black text-cyan-50 hidden sm:inline">高速・小ダメ</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== リザルト画面モーダル ==================== -->
+  <div id="result-modal" class="hidden fixed inset-0 z-40 bg-slate-950/80 backdrop-blur-md flex items-center justify-center p-4">
+    <div class="bg-slate-900 border-2 border-amber-400 rounded-3xl max-w-md w-full p-6 text-center shadow-2xl">
+      <div id="result-badge" class="inline-block px-4 py-1 rounded-full text-xs font-black bg-amber-500/20 text-amber-300 border border-amber-400/50 mb-2">
+        MATCH RESULT
+      </div>
+      <h2 id="result-title" class="text-4xl sm:text-5xl font-black text-amber-400 text-stroke mb-2">
+        YOU WIN!
+      </h2>
+      <p id="result-reason" class="text-sm text-slate-300 font-bold mb-4">相手のHPを0にした！</p>
+
+      <div class="bg-slate-800/90 rounded-2xl p-4 mb-4 space-y-2 text-sm border border-slate-700">
+        <div class="flex justify-between">
+          <span class="text-slate-400 font-bold">残りHP (あなた / BOT)</span>
+          <span id="result-hp-summary" class="text-white font-black">650 / 0</span>
+        </div>
+        <div class="flex justify-between">
+          <span class="text-slate-400 font-bold">最大コンボ/単発ダメージ</span>
+          <span id="result-max-dmg" class="text-orange-400 font-black">270</span>
+        </div>
+        <div class="flex justify-between items-center pt-2 border-t border-slate-700">
+          <span class="text-amber-300 font-extrabold">獲得コイン</span>
+          <span id="result-coins-earned" class="text-xl font-black text-amber-400">+150 🪙</span>
+        </div>
+      </div>
+
+      <div class="flex gap-3">
+        <button id="btn-result-menu" class="arcade-btn flex-1 py-3 rounded-2xl bg-slate-700 hover:bg-slate-600 text-white font-black text-sm sm:text-base border border-slate-500">
+          メニューへ
+        </button>
+        <button id="btn-result-rematch" class="arcade-btn flex-1 py-3 rounded-2xl bg-gradient-to-b from-orange-400 to-red-600 text-white font-black text-sm sm:text-base border border-amber-200">
+          もう一度対戦
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== 難しさ設定モーダル ==================== -->
+  <div id="difficulty-modal" class="hidden fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-md flex items-center justify-center p-3 sm:p-5">
+    <div class="bg-slate-900 border-2 border-sky-400 rounded-3xl max-w-md w-full p-5 sm:p-6 shadow-2xl flex flex-col">
+      <div class="flex items-center justify-between pb-3 mb-4 border-b border-slate-700">
+        <div class="flex items-center gap-2">
+          <span class="text-2xl">🎚️</span>
+          <div>
+            <h3 class="text-lg sm:text-xl font-black text-sky-300 leading-tight">難しさ設定</h3>
+            <p class="text-[11px] sm:text-xs text-slate-400 font-bold">BOTの反応速度や判断精度を調整します</p>
+          </div>
+        </div>
+        <button id="btn-close-difficulty" class="w-9 h-9 rounded-full bg-slate-800 hover:bg-slate-700 text-slate-200 font-black text-base">✕</button>
+      </div>
+      <div id="difficulty-options" class="space-y-2.5">
+        <button data-diff="easy" class="diff-option-btn w-full text-left p-3.5 rounded-2xl border-2 border-slate-700 bg-slate-800/80 hover:border-emerald-400 transition flex items-center justify-between gap-3">
+          <div>
+            <div class="text-base font-black text-emerald-300 flex items-center gap-2">🌱 簡単</div>
+            <div class="text-xs text-slate-300 font-bold mt-0.5">反応がゆっくりで、時々ガード遅れや空振りの隙を見せる</div>
+          </div>
+          <span class="diff-check text-xs font-black px-2.5 py-1 rounded-full bg-emerald-500 text-slate-950 hidden">選択中</span>
+        </button>
+        <button data-diff="normal" class="diff-option-btn w-full text-left p-3.5 rounded-2xl border-2 border-slate-700 bg-slate-800/80 hover:border-amber-400 transition flex items-center justify-between gap-3">
+          <div>
+            <div class="text-base font-black text-amber-300 flex items-center gap-2">⚔️ 普通</div>
+            <div class="text-xs text-slate-300 font-bold mt-0.5">人間らしい反応速度で戦い、たまに判断ミスをする</div>
+          </div>
+          <span class="diff-check text-xs font-black px-2.5 py-1 rounded-full bg-amber-400 text-slate-950 hidden">選択中</span>
+        </button>
+        <button data-diff="hard" class="diff-option-btn w-full text-left p-3.5 rounded-2xl border-2 border-slate-700 bg-slate-800/80 hover:border-rose-400 transition flex items-center justify-between gap-3">
+          <div>
+            <div class="text-base font-black text-rose-400 flex items-center gap-2">🔥 難しい</div>
+            <div class="text-xs text-slate-300 font-bold mt-0.5">本来の鋭い思考・反応で読み合いを仕掛けてくる</div>
+          </div>
+          <span class="diff-check text-xs font-black px-2.5 py-1 rounded-full bg-rose-500 text-white hidden">選択中</span>
+        </button>
+      </div>
+      <button id="btn-close-difficulty-bottom" class="mt-4 w-full py-2.5 rounded-2xl bg-slate-700 hover:bg-slate-600 text-white font-black text-sm sm:text-base border border-slate-500">
+        メニューへ戻る
+      </button>
+    </div>
+  </div>
+
+  <!-- ==================== スキンショップモーダル ==================== -->
+  <div id="shop-modal" class="hidden fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-md flex items-center justify-center p-3 sm:p-5">
+    <div class="bg-slate-900 border-2 border-orange-400 rounded-3xl max-w-xl w-full max-h-[82vh] p-4 sm:p-6 shadow-2xl flex flex-col">
+      <div class="flex items-center justify-between pb-3 mb-3 border-b border-slate-700">
+        <div class="flex items-center gap-2">
+          <span class="text-2xl">🛍️</span>
+          <div>
+            <h3 class="text-lg sm:text-xl font-black text-orange-400 leading-tight">スキンショップ</h3>
+            <p class="text-[11px] sm:text-xs text-slate-400 font-bold">コインで新しい見た目を解放・装備できます</p>
+          </div>
+        </div>
+        <div class="flex items-center gap-3">
+          <div class="bg-slate-800 border border-amber-400/60 rounded-xl px-3 py-1.5 flex items-center gap-1.5">
+            <span class="text-base sm:text-lg">🪙</span>
+            <span id="shop-modal-coins" class="text-sm sm:text-base font-black text-amber-400">0</span>
+          </div>
+          <button id="btn-close-shop" class="w-9 h-9 rounded-full bg-slate-800 hover:bg-slate-700 text-slate-200 font-black text-base">✕</button>
+        </div>
+      </div>
+      <div id="shop-list" class="flex-1 overflow-y-auto grid grid-cols-1 sm:grid-cols-2 gap-2.5 pr-1">
+        <!-- JSで動的にスキン一覧を生成 -->
+      </div>
+      <button id="btn-close-shop-bottom" class="mt-4 w-full py-2.5 rounded-2xl bg-slate-700 hover:bg-slate-600 text-white font-black text-sm sm:text-base border border-slate-500">
+        メニューへ戻る
+      </button>
+    </div>
+  </div>
+
+  <!-- ==================== プレイヤー名変更モーダル ==================== -->
+  <div id="name-modal" class="hidden fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-slate-900 border-2 border-slate-600 rounded-3xl max-w-sm w-full p-5 shadow-2xl">
+      <h3 class="text-lg font-black text-white mb-3">プレイヤー名を変更</h3>
+      <input id="input-player-name" type="text" maxlength="12" placeholder="12文字以内で入力" class="w-full px-4 py-2.5 rounded-xl bg-slate-800 border-2 border-slate-600 focus:border-orange-400 outline-none text-white font-bold mb-4" />
+      <div class="flex gap-2 justify-end">
+        <button id="btn-cancel-name" class="px-4 py-2 rounded-xl bg-slate-700 text-slate-200 font-bold text-sm">キャンセル</button>
+        <button id="btn-save-name" class="px-5 py-2 rounded-xl bg-orange-500 hover:bg-orange-400 text-white font-black text-sm">保存する</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== 戦績確認モーダル ==================== -->
+  <div id="stats-modal" class="hidden fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-slate-900 border-2 border-indigo-500 rounded-3xl max-w-sm w-full p-5 shadow-2xl">
+      <div class="flex items-center justify-between mb-4">
+        <h3 class="text-lg font-black text-indigo-300">📊 プレイヤー戦績</h3>
+        <button id="btn-close-stats" class="w-8 h-8 rounded-full bg-slate-800 text-slate-300 font-bold">✕</button>
+      </div>
+      <div class="space-y-2.5 text-sm">
+        <div class="bg-slate-800/80 p-3 rounded-xl flex justify-between">
+          <span class="text-slate-400 font-bold">通算対戦数</span>
+          <span id="stat-total" class="text-white font-black">0 戦</span>
+        </div>
+        <div class="bg-slate-800/80 p-3 rounded-xl flex justify-between">
+          <span class="text-slate-400 font-bold">勝利 / 敗北 / 引分</span>
+          <span id="stat-wld" class="text-white font-black">0勝 0敗 0分</span>
+        </div>
+        <div class="bg-slate-800/80 p-3 rounded-xl flex justify-between">
+          <span class="text-slate-400 font-bold">勝率</span>
+          <span id="stat-winrate" class="text-emerald-400 font-black">0.0%</span>
+        </div>
+        <div class="bg-slate-800/80 p-3 rounded-xl flex justify-between">
+          <span class="text-slate-400 font-bold">累計獲得コイン</span>
+          <span id="stat-total-coins" class="text-amber-400 font-black">0 🪙</span>
+        </div>
+      </div>
+      <button id="btn-close-stats-bottom" class="mt-4 w-full py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-black text-sm">
+        閉じる
+      </button>
+    </div>
+  </div>
+
+  <script>
+    /**
+     * ============================================================================
+     * 1. サウンドエフェクトエンジン (Web Audio API 合成音)
+     * ============================================================================
+     */
+    class SoundFX {
+      constructor() {
+        this.ctx = null;
+        this.muted = false;
+      }
+      init() {
+        if (!this.ctx) {
+          const AudioCtx = window.AudioContext || window.webkitAudioContext;
+          if (AudioCtx) this.ctx = new AudioCtx();
+        }
+        if (this.ctx && this.ctx.state === 'suspended') {
+          this.ctx.resume();
+        }
+      }
+      playTone(freq, endFreq, duration, type = 'sine', volume = 0.25) {
+        if (this.muted) return;
+        this.init();
+        if (!this.ctx) return;
+        const now = this.ctx.currentTime;
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = type;
+        osc.frequency.setValueAtTime(freq, now);
+        osc.frequency.exponentialRampToValueAtTime(Math.max(20, endFreq), now + duration);
+        gain.gain.setValueAtTime(volume, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+        osc.connect(gain);
+        gain.connect(this.ctx.destination);
+        osc.start(now);
+        osc.stop(now + duration);
+      }
+      swingLight() { this.playTone(520, 220, 0.11, 'triangle', 0.18); }
+      chargeHeavy() { this.playTone(180, 460, 0.28, 'sawtooth', 0.15); }
+      swingHeavy() { this.playTone(300, 90, 0.22, 'sawtooth', 0.28); }
+      hitLight() { this.playTone(240, 70, 0.12, 'square', 0.28); }
+      hitHeavy() {
+        this.playTone(150, 40, 0.26, 'sawtooth', 0.38);
+        this.playTone(420, 120, 0.15, 'square', 0.25);
+      }
+      guardBlock() { this.playTone(780, 520, 0.12, 'triangle', 0.26); }
+      guardBreak() {
+        this.playTone(600, 80, 0.45, 'sawtooth', 0.35);
+        this.playTone(320, 55, 0.5, 'square', 0.3);
+      }
+      evade() { this.playTone(620, 980, 0.14, 'sine', 0.2); }
+      armor() { this.playTone(140, 210, 0.18, 'square', 0.3); }
+      ko() {
+        this.playTone(220, 45, 0.7, 'sawtooth', 0.4);
+        setTimeout(() => this.playTone(165, 38, 0.8, 'square', 0.35), 140);
+      }
+    }
+    const sfx = new SoundFX();
+
+    /**
+     * ============================================================================
+     * 2. スキン定義 & セーブデータ管理 (LocalStorage)
+     * ============================================================================
+     */
+    const SKINS = [
+      {
+        id: 'default',
+        name: 'プレーンソーセージ',
+        desc: '王道のこんがりオレンジ',
+        price: 0,
+        baseColor: '#ea7836',
+        stripeColor: null,
+        stripeStyle: 'none',
+        gloss: 0.45
+      },
+      {
+        id: 'blue_line',
+        name: 'ブルーライン',
+        desc: '爽やかな青いライン入り',
+        price: 150,
+        baseColor: '#ea7836',
+        stripeColor: '#2563eb',
+        stripeStyle: 'double_band',
+        gloss: 0.55
+      },
+      {
+        id: 'red_white',
+        name: 'クリムゾン＆ホワイト',
+        desc: '全体が赤く白いライン入り',
+        price: 300,
+        baseColor: '#dc2626',
+        stripeColor: '#ffffff',
+        stripeStyle: 'racing',
+        gloss: 0.65
+      },
+      {
+        id: 'blue_gold',
+        name: 'ロイヤルブルー＆ゴールド',
+        desc: '全体が青く金色のライン入り',
+        price: 500,
+        baseColor: '#1d4ed8',
+        stripeColor: '#facc15',
+        stripeStyle: 'double_band',
+        gloss: 0.8
+      },
+      {
+        id: 'black_red',
+        name: 'ダークブラック＆レッド',
+        desc: '全体が黒く赤色のライン入り',
+        price: 800,
+        baseColor: '#18181b',
+        stripeColor: '#ef4444',
+        stripeStyle: 'racing',
+        gloss: 0.85
+      },
+      {
+        id: 'herb_green',
+        name: 'バジルハーブ',
+        desc: '色違い：香り高いグリーン',
+        price: 200,
+        baseColor: '#4d7c0f',
+        stripeColor: '#bef264',
+        stripeStyle: 'spots',
+        gloss: 0.5
+      },
+      {
+        id: 'lemon_curry',
+        name: 'カレー＆レモン',
+        desc: '色違い：スパイシーイエロー',
+        price: 250,
+        baseColor: '#eab308',
+        stripeColor: '#9a3412',
+        stripeStyle: 'double_band',
+        gloss: 0.6
+      }
+    ];
+
+    const DIFFICULTY_CONFIGS = {
+      easy: {
+        id: 'easy',
+        label: '簡単',
+        botName: 'やさしいBOT',
+        winReward: 100,
+        reactionDelayAdd: 0.46,
+        thinkIntervalAdd: 0.34,
+        missDefenseChance: 0.56,
+        suboptimalChoiceChance: 0.48,
+        interruptScale: 0.15,
+        lightGuardCounterSkill: 0.25
+      },
+      normal: {
+        id: 'normal',
+        label: '普通',
+        botName: 'ふつうBOT',
+        winReward: 200,
+        reactionDelayAdd: 0.24,
+        thinkIntervalAdd: 0.16,
+        missDefenseChance: 0.34,
+        suboptimalChoiceChance: 0.28,
+        interruptScale: 0.42,
+        lightGuardCounterSkill: 0.60
+      },
+      hard: {
+        id: 'hard',
+        label: '難しい',
+        botName: '難しいBOT',
+        winReward: 500,
+        reactionDelayAdd: 0.0,
+        thinkIntervalAdd: 0.0,
+        missDefenseChance: 0.0,
+        suboptimalChoiceChance: 0.0,
+        interruptScale: 1.0,
+        lightGuardCounterSkill: 1.00
+      }
+    };
+
+    function getCurrentDifficulty() {
+      return DIFFICULTY_CONFIGS[saveData.difficulty] || DIFFICULTY_CONFIGS.hard;
+    }
+
+    const STORAGE_KEY = 'clash_sausage_battle_save_v1';
+    let saveData = {
+      playerName: 'チャレンジャー',
+      coins: 200,
+      ownedSkins: ['default'],
+      equippedSkin: 'default',
+      difficulty: 'hard',
+      stats: {
+        wins: 0,
+        losses: 0,
+        draws: 0,
+        totalCoinsEarned: 200
+      }
+    };
+
+    function loadSaveData() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          saveData = {
+            ...saveData,
+            ...parsed,
+            stats: { ...saveData.stats, ...(parsed.stats || {}) }
+          };
+        }
+      } catch (e) {
+        console.warn('セーブデータ読み込みスキップ:', e);
+      }
+    }
+
+    function persistSaveData() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(saveData));
+      } catch (e) {
+        console.warn('セーブデータ保存スキップ:', e);
+      }
+    }
+
+    /**
+     * ============================================================================
+     * 3. 3Dシーン構築 (Three.js - ボクシングリングステージ＆人型ソーセージ使い)
+     * ============================================================================
+     */
+    const container = document.getElementById('canvas-container');
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color('#131c31');
+    scene.fog = new THREE.FogExp2('#131c31', 0.028);
+
+    const camera = new THREE.PerspectiveCamera(42, window.innerWidth / window.innerHeight, 0.1, 100);
+    const baseCamPos = new THREE.Vector3(0, 3.1, 9.6);
+    camera.position.copy(baseCamPos);
+    camera.lookAt(0, 1.45, 0);
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    container.appendChild(renderer.domElement);
+
+    // ライティング設定
+    const ambientLight = new THREE.AmbientLight('#ffffff', 0.68);
+    scene.add(ambientLight);
+
+    const dirLight = new THREE.DirectionalLight('#fff5e4', 1.15);
+    dirLight.position.set(4, 10, 7);
+    dirLight.castShadow = true;
+    dirLight.shadow.mapSize.width = 1024;
+    dirLight.shadow.mapSize.height = 1024;
+    scene.add(dirLight);
+
+    const rimLight = new THREE.DirectionalLight('#38bdf8', 0.45);
+    rimLight.position.set(-6, 5, -5);
+    scene.add(rimLight);
+
+    // ==================== ボクシングリングステージ構築 ====================
+    const ringGroup = new THREE.Group();
+    scene.add(ringGroup);
+
+    // ステージ拡張：広い立ち回り・サイドチェンジ空間を確保
+    const ringW = 28.0;
+    const ringD = 9.0;
+    // ステージの左右移動有効範囲（拡張されたリングロープの内側かつキャラクター幅を考慮し、画面外・リング外に絶対に飛び出さない範囲）
+    const STAGE_MIN_X = -12.1;
+    const STAGE_MAX_X = 12.1;
+
+    // 1. リング土台（エプロン幕）
+    const baseMat = new THREE.MeshStandardMaterial({
+      color: '#1e293b',
+      roughness: 0.6,
+      metalness: 0.25
+    });
+    const baseMesh = new THREE.Mesh(new THREE.BoxGeometry(ringW, 1.35, ringD), baseMat);
+    baseMesh.position.set(0, -0.68, 0);
+    baseMesh.receiveShadow = true;
+    ringGroup.add(baseMesh);
+
+    // サイドエプロン装飾パネル（正面＆背面）
+    const apronMat = new THREE.MeshStandardMaterial({
+      color: '#0f172a',
+      roughness: 0.5,
+      metalness: 0.3
+    });
+    const apronFront = new THREE.Mesh(new THREE.BoxGeometry(ringW - 0.3, 0.92, 0.08), apronMat);
+    apronFront.position.set(0, -0.65, ringD * 0.5 + 0.02);
+    ringGroup.add(apronFront);
+
+    const apronStripe = new THREE.Mesh(
+      new THREE.BoxGeometry(ringW - 0.3, 0.14, 0.09),
+      new THREE.MeshBasicMaterial({ color: '#f97316' })
+    );
+    apronStripe.position.set(0, -0.35, ringD * 0.5 + 0.025);
+    ringGroup.add(apronStripe);
+
+    // 2. ボクシングキャンバス（マット）テクスチャ生成
+    function createBoxingMatTexture() {
+      const c = document.createElement('canvas');
+      c.width = 1024;
+      c.height = 768;
+      const ctx = c.getContext('2d');
+
+      ctx.fillStyle = '#1d4ed8';
+      ctx.fillRect(0, 0, 1024, 768);
+
+      const rad = ctx.createRadialGradient(512, 384, 60, 512, 384, 560);
+      rad.addColorStop(0, 'rgba(255,255,255,0.14)');
+      rad.addColorStop(0.7, 'rgba(15,23,42,0.08)');
+      rad.addColorStop(1, 'rgba(2,6,23,0.35)');
+      ctx.fillStyle = rad;
+      ctx.fillRect(0, 0, 1024, 768);
+
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 14;
+      ctx.strokeRect(48, 48, 928, 672);
+
+      ctx.strokeStyle = '#ef4444';
+      ctx.lineWidth = 6;
+      ctx.strokeRect(66, 66, 892, 636);
+
+      ctx.strokeStyle = 'rgba(255,255,255,0.75)';
+      ctx.lineWidth = 8;
+      ctx.beginPath();
+      ctx.arc(512, 384, 130, 0, Math.PI * 2);
+      ctx.stroke();
+
+      ctx.beginPath();
+      ctx.moveTo(512, 66);
+      ctx.lineTo(512, 702);
+      ctx.stroke();
+
+      ctx.fillStyle = 'rgba(255,255,255,0.22)';
+      ctx.font = '900 44px Arial, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('SAUSAGE ARENA', 512, 384);
+
+      const tex = new THREE.CanvasTexture(c);
+      tex.anisotropy = 4;
+      return tex;
+    }
+
+    const canvasMat = new THREE.MeshStandardMaterial({
+      map: createBoxingMatTexture(),
+      roughness: 0.78,
+      metalness: 0.05
+    });
+    const canvasTop = new THREE.Mesh(new THREE.BoxGeometry(ringW - 0.1, 0.06, ringD - 0.1), canvasMat);
+    canvasTop.position.set(0, 0.0, 0);
+    canvasTop.receiveShadow = true;
+    ringGroup.add(canvasTop);
+
+    // ステージ周囲の暗いアリーナフロア（遠景）
+    const outerFloor = new THREE.Mesh(
+      new THREE.PlaneGeometry(60, 40),
+      new THREE.MeshStandardMaterial({ color: '#090d16', roughness: 0.9 })
+    );
+    outerFloor.rotation.x = -Math.PI / 2;
+    outerFloor.position.y = -1.35;
+    ringGroup.add(outerFloor);
+
+    // 3. 4隅のコーナーポスト＆コーナーパッド
+    const postX = ringW * 0.5 - 0.35;
+    const postZ = ringD * 0.5 - 0.35;
+    const corners = [
+      { x: -postX, z: -postZ, color: '#0284c7' },
+      { x: -postX, z:  postZ, color: '#0284c7' },
+      { x:  postX, z: -postZ, color: '#e11d48' },
+      { x:  postX, z:  postZ, color: '#e11d48' }
+    ];
+
+    const metalMat = new THREE.MeshStandardMaterial({
+      color: '#cbd5e1',
+      roughness: 0.25,
+      metalness: 0.85
+    });
+
+    corners.forEach(c => {
+      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.16, 2.75, 16), metalMat);
+      post.position.set(c.x, 1.35, c.z);
+      post.castShadow = true;
+      ringGroup.add(post);
+
+      const padMat = new THREE.MeshStandardMaterial({ color: c.color, roughness: 0.45 });
+      const pad = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.24, 1.95, 16), padMat);
+      pad.position.set(c.x * 0.96, 1.25, c.z * 0.96);
+      pad.castShadow = true;
+      ringGroup.add(pad);
+    });
+
+    // 4. 3段リングロープ
+    const ropeHeights = [0.72, 1.32, 1.92];
+    const ropeColors = ['#ef4444', '#ffffff', '#2563eb'];
+    ropeHeights.forEach((ry, idx) => {
+      const ropeMat = new THREE.MeshStandardMaterial({
+        color: ropeColors[idx],
+        roughness: 0.4,
+        metalness: 0.15
+      });
+      const backRope = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, postX * 2, 12), ropeMat);
+      backRope.rotation.z = Math.PI / 2;
+      backRope.position.set(0, ry, -postZ);
+      ringGroup.add(backRope);
+
+      const leftRope = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, postZ * 2, 12), ropeMat);
+      leftRope.rotation.x = Math.PI / 2;
+      leftRope.position.set(-postX, ry, 0);
+      ringGroup.add(leftRope);
+
+      const rightRope = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, postZ * 2, 12), ropeMat);
+      rightRope.rotation.x = Math.PI / 2;
+      rightRope.position.set(postX, ry, 0);
+      ringGroup.add(rightRope);
+    });
+
+    // ステージ左右端の警告ライン
+    [-postX, postX].forEach((edgeX, idx) => {
+      const edgeLine = new THREE.Mesh(
+        new THREE.BoxGeometry(0.18, 0.075, ringD - 0.5),
+        new THREE.MeshBasicMaterial({ color: idx === 0 ? '#38bdf8' : '#fb7185' })
+      );
+      edgeLine.position.set(edgeX, 0.015, 0);
+      ringGroup.add(edgeLine);
+    });
+
+    /**
+     * スキンIDに応じた動的キャンバステクスチャを生成
+     */
+    function createSausageTexture(skinId) {
+      const skin = SKINS.find(s => s.id === skinId) || SKINS[0];
+      const canvas = document.createElement('canvas');
+      canvas.width = 256;
+      canvas.height = 256;
+      const ctx = canvas.getContext('2d');
+
+      ctx.fillStyle = skin.baseColor;
+      ctx.fillRect(0, 0, 256, 256);
+
+      const grad = ctx.createLinearGradient(0, 0, 0, 256);
+      grad.addColorStop(0, 'rgba(255,255,255,0.14)');
+      grad.addColorStop(0.5, 'rgba(0,0,0,0)');
+      grad.addColorStop(1, 'rgba(0,0,0,0.25)');
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, 256, 256);
+
+      if (skin.stripeColor) {
+        ctx.fillStyle = skin.stripeColor;
+        if (skin.stripeStyle === 'double_band') {
+          ctx.fillRect(0, 52, 256, 26);
+          ctx.fillRect(0, 178, 256, 26);
+        } else if (skin.stripeStyle === 'racing') {
+          ctx.fillRect(0, 96, 256, 64);
+          ctx.fillStyle = skin.baseColor;
+          ctx.fillRect(0, 118, 256, 20);
+        } else if (skin.stripeStyle === 'spots') {
+          for (let i = 0; i < 18; i++) {
+            ctx.beginPath();
+            ctx.arc((i * 47) % 240 + 8, (i * 73) % 230 + 12, 8, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        }
+      }
+
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.wrapS = THREE.RepeatWrapping;
+      tex.wrapT = THREE.RepeatWrapping;
+      return { tex, skin };
+    }
+
+    /**
+     * 人型ファイター構築関数
+     */
+    function createFighterRig(side, skinId) {
+      const dir = side === 'left' ? 1 : -1;
+      const isLeft = side === 'left';
+      const rootGroup = new THREE.Group();
+      const bodyX = -dir * 2.02;
+      rootGroup.position.set(bodyX, 0.03, 0);
+      scene.add(rootGroup);
+
+      const skinToneMat = new THREE.MeshStandardMaterial({
+        color: '#fed7aa',
+        roughness: 0.55,
+        metalness: 0.05
+      });
+      const wearPrimaryMat = new THREE.MeshStandardMaterial({
+        color: isLeft ? '#0284c7' : '#e11d48',
+        roughness: 0.45,
+        metalness: 0.15
+      });
+      const wearTrimMat = new THREE.MeshStandardMaterial({
+        color: isLeft ? '#38bdf8' : '#fda4af',
+        roughness: 0.35,
+        metalness: 0.25
+      });
+      const beltMat = new THREE.MeshStandardMaterial({
+        color: '#facc15',
+        roughness: 0.28,
+        metalness: 0.65
+      });
+      const bootMat = new THREE.MeshStandardMaterial({
+        color: '#0f172a',
+        roughness: 0.5,
+        metalness: 0.2
+      });
+      const gloveMat = new THREE.MeshStandardMaterial({
+        color: isLeft ? '#0369a1' : '#be123c',
+        roughness: 0.32,
+        metalness: 0.15
+      });
+
+      const bodyTiltGroup = new THREE.Group();
+      rootGroup.add(bodyTiltGroup);
+
+      const humanGroup = new THREE.Group();
+      humanGroup.position.set(-dir * 0.35, 0, 0);
+      bodyTiltGroup.add(humanGroup);
+
+      // 1. 下半身
+      const lowerBody = new THREE.Group();
+      humanGroup.add(lowerBody);
+
+      const legGroups = [];
+      [-0.36, 0.36].forEach((zOff, legIdx) => {
+        const legGroup = new THREE.Group();
+        const xStance = legIdx === 0 ? dir * 0.14 : -dir * 0.16;
+        legGroup.position.set(xStance, 0.85, zOff);
+        lowerBody.add(legGroup);
+        legGroups.push({ group: legGroup, baseX: xStance });
+
+        const boot = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.28, 0.32), bootMat);
+        boot.position.set(dir * 0.08, -0.71, 0);
+        boot.castShadow = true;
+        legGroup.add(boot);
+
+        const legCyl = new THREE.Mesh(new THREE.CylinderGeometry(0.19, 0.15, 0.85, 16), skinToneMat);
+        legCyl.position.set(0, -0.20, 0);
+        legCyl.castShadow = true;
+        legGroup.add(legCyl);
+      });
+
+      const trunks = new THREE.Mesh(new THREE.CylinderGeometry(0.58, 0.62, 0.52, 20), wearPrimaryMat);
+      trunks.scale.set(0.92, 1, 1.15);
+      trunks.position.set(0, 1.12, 0);
+      trunks.castShadow = true;
+      lowerBody.add(trunks);
+
+      const waistY = 1.38;
+      const belt = new THREE.Mesh(new THREE.CylinderGeometry(0.57, 0.57, 0.14, 20), beltMat);
+      belt.scale.set(0.92, 1, 1.15);
+      belt.position.set(0, waistY, 0);
+      lowerBody.add(belt);
+
+      // 2. 上半身
+      const upperBody = new THREE.Group();
+      upperBody.position.set(0, waistY, 0);
+      humanGroup.add(upperBody);
+
+      const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.68, 0.52, 1.18, 20), skinToneMat);
+      torso.scale.set(0.88, 1, 1.18);
+      torso.position.set(0, 0.64, 0);
+      torso.castShadow = true;
+      upperBody.add(torso);
+
+      const chestStrap = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.82, 1.24), wearPrimaryMat);
+      chestStrap.position.set(0, 0.68, 0);
+      upperBody.add(chestStrap);
+
+      [-0.78, 0.78].forEach((zSide, armIdx) => {
+        const isFrontArm = armIdx === 0;
+        const armGroup = new THREE.Group();
+        armGroup.position.set(isFrontArm ? dir * 0.12 : -dir * 0.12, 1.05, zSide);
+        upperBody.add(armGroup);
+
+        const shoulder = new THREE.Mesh(new THREE.SphereGeometry(0.24, 16, 14), skinToneMat);
+        shoulder.castShadow = true;
+        armGroup.add(shoulder);
+
+        const upperArm = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.13, 0.52, 14), skinToneMat);
+        upperArm.position.set(dir * 0.14, -0.22, -zSide * 0.08);
+        upperArm.rotation.z = dir * 0.45;
+        upperArm.castShadow = true;
+        armGroup.add(upperArm);
+
+        const foreArm = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.12, 0.48, 14), skinToneMat);
+        foreArm.position.set(dir * 0.44, -0.26, -zSide * 0.18);
+        foreArm.rotation.z = -dir * 1.15;
+        foreArm.castShadow = true;
+        armGroup.add(foreArm);
+
+        const glove = new THREE.Mesh(new THREE.SphereGeometry(0.27, 18, 14), gloveMat);
+        glove.scale.set(1.18, 0.95, 0.95);
+        glove.position.set(dir * 0.66, -0.14, -zSide * 0.24);
+        glove.castShadow = true;
+        armGroup.add(glove);
+
+        const cuff = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.18, 0.14, 14), wearTrimMat);
+        cuff.rotation.z = Math.PI / 2;
+        cuff.position.set(dir * 0.48, -0.20, -zSide * 0.21);
+        armGroup.add(cuff);
+      });
+
+      const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.26, 0.24, 16), skinToneMat);
+      neck.position.set(0, 1.30, 0);
+      upperBody.add(neck);
+
+      const headGroup = new THREE.Group();
+      headGroup.position.set(dir * 0.05, 1.72, 0);
+      upperBody.add(headGroup);
+
+      const head = new THREE.Mesh(new THREE.SphereGeometry(0.46, 24, 20), skinToneMat);
+      head.scale.set(1.02, 1.08, 0.95);
+      head.castShadow = true;
+      headGroup.add(head);
+
+      const headgear = new THREE.Mesh(
+        new THREE.SphereGeometry(0.49, 24, 18, 0, Math.PI * 2, 0, Math.PI * 0.62),
+        wearPrimaryMat
+      );
+      headgear.rotation.z = -dir * 0.18;
+      headGroup.add(headgear);
+
+      const browPad = new THREE.Mesh(new THREE.TorusGeometry(0.47, 0.06, 10, 28), wearTrimMat);
+      browPad.rotation.x = Math.PI / 2;
+      browPad.position.set(0, 0.14, 0);
+      headGroup.add(browPad);
+
+      const eyeMat = new THREE.MeshBasicMaterial({ color: '#0f172a' });
+      const normalEyes = [];
+      const painEyes = [];
+      const painBrows = [];
+      [-0.15, 0.15].forEach((ez, idx) => {
+        const eye = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.07, 0.11), eyeMat);
+        eye.position.set(dir * 0.44, 0.04, ez);
+        headGroup.add(eye);
+        normalEyes.push(eye);
+
+        const pEye = new THREE.Group();
+        pEye.position.set(dir * 0.45, 0.04, ez);
+        pEye.visible = false;
+        const bar1 = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.03, 0.12), eyeMat);
+        bar1.rotation.x = 0.48;
+        bar1.position.y = 0.025;
+        const bar2 = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.03, 0.12), eyeMat);
+        bar2.rotation.x = -0.48;
+        bar2.position.y = -0.025;
+        pEye.add(bar1, bar2);
+        headGroup.add(pEye);
+        painEyes.push(pEye);
+
+        const brow = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.035, 0.13), eyeMat);
+        brow.position.set(dir * 0.45, 0.15, ez);
+        brow.rotation.x = (idx === 0 ? -1 : 1) * 0.35;
+        brow.visible = false;
+        headGroup.add(brow);
+        painBrows.push(brow);
+      });
+
+      const painMouth = new THREE.Mesh(
+        new THREE.BoxGeometry(0.08, 0.11, 0.16),
+        new THREE.MeshBasicMaterial({ color: '#7f1d1d' })
+      );
+      painMouth.position.set(dir * 0.44, -0.15, 0);
+      painMouth.visible = false;
+      headGroup.add(painMouth);
+
+      // 3. 可動ソーセージ
+      const pivotGroup = new THREE.Group();
+      const basePivotY = waistY;
+      pivotGroup.position.set(dir * 0.04, basePivotY, 0);
+      bodyTiltGroup.add(pivotGroup);
+
+      const sausageLen = 2.25;
+      const sausageRadius = 0.32;
+      const { tex, skin } = createSausageTexture(skinId);
+      const sausageMat = new THREE.MeshStandardMaterial({
+        map: tex,
+        roughness: 1.0 - skin.gloss * 0.65,
+        metalness: 0.08,
+        emissive: new THREE.Color('#000000'),
+        emissiveIntensity: 0
+      });
+
+      const sausageVisual = new THREE.Group();
+      const cylGeo = new THREE.CylinderGeometry(sausageRadius, sausageRadius, sausageLen - sausageRadius * 2, 24);
+      cylGeo.rotateZ(Math.PI / 2);
+      const cylMesh = new THREE.Mesh(cylGeo, sausageMat);
+      cylMesh.castShadow = true;
+
+      const capGeo = new THREE.SphereGeometry(sausageRadius, 24, 16);
+      const capStart = new THREE.Mesh(capGeo, sausageMat);
+      capStart.position.x = -(sausageLen * 0.5 - sausageRadius);
+      const capEnd = new THREE.Mesh(capGeo, sausageMat);
+      capEnd.position.x = (sausageLen * 0.5 - sausageRadius);
+
+      sausageVisual.add(cylMesh, capStart, capEnd);
+      sausageVisual.position.set(dir * (sausageLen * 0.5), 0, 0);
+      pivotGroup.add(sausageVisual);
+
+      // 4. 視覚エフェクト用パーツ
+      const shieldGeo = new THREE.SphereGeometry(1.15, 24, 18);
+      const shieldMat = new THREE.MeshBasicMaterial({
+        color: '#22d3ee',
+        transparent: true,
+        opacity: 0.0,
+        wireframe: false,
+        depthWrite: false,
+        depthTest: false
+      });
+      const shieldMesh = new THREE.Mesh(shieldGeo, shieldMat);
+      shieldMesh.position.set(dir * 1.15, 0.1, 0);
+      shieldMesh.renderOrder = 20;
+      pivotGroup.add(shieldMesh);
+
+      const shieldWire = new THREE.Mesh(
+        new THREE.SphereGeometry(1.18, 14, 10),
+        new THREE.MeshBasicMaterial({
+          color: '#a5f3fc',
+          wireframe: true,
+          transparent: true,
+          opacity: 0.0,
+          depthWrite: false,
+          depthTest: false
+        })
+      );
+      shieldWire.renderOrder = 21;
+      shieldMesh.add(shieldWire);
+
+      const auraGeo = new THREE.TorusGeometry(0.62, 0.07, 12, 28);
+      auraGeo.rotateY(Math.PI / 2);
+      const auraMat = new THREE.MeshBasicMaterial({
+        color: '#facc15',
+        transparent: true,
+        opacity: 0.0
+      });
+      const auraMesh = new THREE.Mesh(auraGeo, auraMat);
+      auraMesh.position.set(dir * 1.2, 0, 0);
+      pivotGroup.add(auraMesh);
+
+      return {
+        side,
+        baseDir: dir,
+        dir,
+        basePivotY,
+        rootGroup,
+        bodyTiltGroup,
+        humanGroup,
+        lowerBody,
+        legGroups,
+        upperBody,
+        headGroup,
+        skinToneMat,
+        normalEyes,
+        painEyes,
+        painBrows,
+        painMouth,
+        pivotGroup,
+        sausageVisual,
+        sausageMat,
+        shieldMesh,
+        shieldMat,
+        shieldWire,
+        auraMesh,
+        auraMat,
+        applySkin(newSkinId) {
+          const updated = createSausageTexture(newSkinId);
+          sausageMat.map = updated.tex;
+          sausageMat.roughness = 1.0 - updated.skin.gloss * 0.65;
+          sausageMat.needsUpdate = true;
+        }
+      };
+    }
+
+    const p1Rig = createFighterRig('left', saveData.equippedSkin);
+    const p2Rig = createFighterRig('right', 'blue_line');
+
+    // 3D空間上のヒットパーティクルシステム
+    const particles = [];
+    function spawnHitParticles(x, y, z, colorHex, count = 16) {
+      const geo = new THREE.SphereGeometry(0.09, 8, 8);
+      const mat = new THREE.MeshBasicMaterial({ color: colorHex });
+      for (let i = 0; i < count; i++) {
+        const mesh = new THREE.Mesh(geo, mat);
+        mesh.position.set(x, y, z);
+        const angle = Math.random() * Math.PI * 2;
+        const speed = 2.5 + Math.random() * 5.5;
+        const vy = (Math.random() - 0.2) * 6.0;
+        scene.add(mesh);
+        particles.push({
+          mesh,
+          vx: Math.cos(angle) * speed,
+          vy,
+          vz: (Math.random() - 0.5) * 4.5,
+          life: 0.35 + Math.random() * 0.2
+        });
+      }
+    }
+
+    function spawnHeavyWindRings(side) {
+      const rig = side === 'left' ? p1Rig : p2Rig;
+      const dir = rig.dir;
+      const localForwardDir = rig.baseDir;
+      rig.rootGroup.updateMatrixWorld(true);
+
+      const distances = [0.65, 1.95, 3.25];
+      const delays = [0.0, 0.045, 0.09];
+
+      const worldAxis = new THREE.Vector3(localForwardDir, 0, 0)
+        .transformDirection(rig.pivotGroup.matrixWorld)
+        .normalize();
+      const ringQuat = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 0, 1), worldAxis);
+
+      for (let i = 0; i < 3; i++) {
+        const group = new THREE.Group();
+
+        const outerMat = new THREE.MeshStandardMaterial({
+          color: i === 1 ? '#f0f9ff' : '#bae6fd',
+          emissive: '#38bdf8',
+          emissiveIntensity: 0.35,
+          roughness: 0.25,
+          metalness: 0.1,
+          transparent: true,
+          opacity: 0.92,
+          depthWrite: false
+        });
+        const innerMat = new THREE.MeshStandardMaterial({
+          color: '#ffffff',
+          emissive: '#7dd3fc',
+          emissiveIntensity: 0.45,
+          roughness: 0.2,
+          metalness: 0.05,
+          transparent: true,
+          opacity: 0.72,
+          depthWrite: false
+        });
+
+        const outer = new THREE.Mesh(new THREE.TorusGeometry(0.54, 0.068, 16, 48), outerMat);
+        const inner = new THREE.Mesh(new THREE.TorusGeometry(0.41, 0.036, 14, 40), innerMat);
+        group.add(outer, inner);
+
+        const bladeCount = 6;
+        for (let b = 0; b < bladeCount; b++) {
+          const theta = (Math.PI * 2 * b) / bladeCount;
+          const bladeMat = new THREE.MeshStandardMaterial({
+            color: '#e0f2fe',
+            emissive: '#38bdf8',
+            emissiveIntensity: 0.3,
+            roughness: 0.3,
+            metalness: 0.08,
+            transparent: true,
+            opacity: 0.78,
+            depthWrite: false
+          });
+          const bladeGeo = new THREE.BoxGeometry(0.16, 0.035, 0.26);
+          const blade = new THREE.Mesh(bladeGeo, bladeMat);
+          const r = 0.54;
+          blade.position.set(Math.cos(theta) * r, Math.sin(theta) * r, -dir * 0.05);
+          blade.rotation.z = theta + Math.PI / 2;
+          blade.rotation.x = dir * 0.45;
+          group.add(blade);
+        }
+
+        const worldPos = rig.pivotGroup.localToWorld(new THREE.Vector3(localForwardDir * distances[i], 0, 0));
+        group.position.copy(worldPos);
+        group.quaternion.copy(ringQuat);
+        const fixedScale = 0.74;
+        group.scale.setScalar(fixedScale);
+        group.visible = delays[i] === 0;
+        scene.add(group);
+
+        particles.push({
+          kind: 'sonic', mesh: group, life: 0.42, maxLife: 0.42,
+          delay: delays[i], dir, speed: 0, baseScale: fixedScale
+        });
+      }
+
+      const flashPos = rig.pivotGroup.localToWorld(new THREE.Vector3(localForwardDir * 0.45, 0, 0));
+      const flashMat = new THREE.MeshStandardMaterial({
+        color: '#ffffff',
+        emissive: '#7dd3fc',
+        emissiveIntensity: 0.7,
+        roughness: 0.2,
+        transparent: true,
+        opacity: 0.78
+      });
+      const flash = new THREE.Mesh(new THREE.SphereGeometry(0.24, 18, 14), flashMat);
+      flash.position.copy(flashPos);
+      scene.add(flash);
+      particles.push({ kind: 'flash3d', mesh: flash, life: 0.16, maxLife: 0.16, dir });
+    }
+
+    function spawnLightImpact(side) {
+      const attacker = side === 'left' ? p1 : p2;
+      const dir = attacker.facing || (side === 'left' ? 1 : -1);
+      const center = new THREE.Vector3(attacker.x + dir * 1.65, 1.30, 0.72);
+      const core = new THREE.Mesh(
+        new THREE.SphereGeometry(0.20, 18, 14),
+        new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.96 })
+      );
+      core.position.copy(center);
+      scene.add(core);
+      particles.push({ kind: 'impactCore', mesh: core, life: 0.16, maxLife: 0.16 });
+      for (let i = 0; i < 9; i++) {
+        const angle = Math.PI * 2 * i / 9 + (side === 'left' ? 0 : Math.PI / 9);
+        const mesh = new THREE.Mesh(
+          new THREE.IcosahedronGeometry(0.095 + (i % 3) * 0.018, 0),
+          new THREE.MeshBasicMaterial({
+            color: i % 3 === 0 ? '#ffffff' : (i % 3 === 1 ? '#67e8f9' : '#bae6fd'),
+            transparent: true, opacity: 0.95
+          })
+        );
+        mesh.position.copy(center);
+        scene.add(mesh);
+        particles.push({
+          kind: 'impact3d', mesh, life: 0.23, maxLife: 0.23,
+          vx: Math.cos(angle) * (1.9 + Math.random() * 0.9) + dir * 0.45,
+          vy: Math.sin(angle) * (1.7 + Math.random() * 0.8),
+          vz: (Math.random() - 0.5) * 2.8
+        });
+      }
+    }
+
+    /**
+     * ============================================================================
+     * 4. 格闘ゲームコアロジック・フレームデータ・相性表・BOT AI
+     * ============================================================================
+     */
+    const MAX_HP = 1000;
+    const MAX_GUARD = 300;
+    const MATCH_DURATION = 180;
+
+    const MOVE_DATA = {
+      light: {
+        name: '弱攻撃',
+        startup: 0.18,
+        active: 0.08,
+        recovery: 0.30,
+        damage: 60,
+        guardDamage: 28
+      },
+      heavy: {
+        name: '強攻撃',
+        startup: 0.62,
+        active: 0.10,
+        recovery: 0.58,
+        damage: 175,
+        guardDamage: 105
+      }
+    };
+
+    const HITSTUN_LIGHT = 0.30;
+    const HITSTUN_HEAVY = 0.78;
+    const INTERRUPT_STUN = 0.24;
+    const BLOCKSTUN_LIGHT = 0.12;
+    const BLOCKSTUN_HEAVY = 0.20;
+    const BLOCK_RECOVERY_LIGHT = 0.12;
+    const BLOCK_RECOVERY_HEAVY = 0.20;
+    const HEAVY_ARMOR_START = 0.42;
+    const HEAVY_ARMOR_DAMAGE_RATE = 0.45;
+    const GUARD_BREAK_STUN = 1.20;
+    const GUARD_RECOVER_MIN = MAX_GUARD / 3;
+    const HEAVY_FEINT_MIN = 0.14;
+    const HEAVY_FEINT_MAX = 0.43;
+    const FEINT_RECOVERY = 0.22;
+
+    // 移動・ステップ・押し出し判定定数
+    const WALK_FORWARD_SPEED = 4.2;
+    const WALK_BACKWARD_SPEED = 3.2;
+    const STEP_COOLDOWN = 0.80;      // 0.8秒クールタイム（左右共有）
+    const STEP_DURATION = 0.16;      // ステップ移動時間
+    const STEP_DISTANCE = 2.65;      // ステップ移動距離
+    const BODY_MIN_SEPARATION = 1.65; // 通常時の押し出し距離（被らない最小距離）
+    const STEP_MIN_SEPARATION = 0.20; // ステップ中の緩められた押し出し距離（すり抜け可能にする）
+    const LIGHT_ATTACK_RANGE = 3.35;
+    const HEAVY_ATTACK_RANGE = 4.95;
+
+    function createFighterState(name, startX = -2.02, initialFacing = 1) {
+      return {
+        name,
+        x: startX,
+        facing: initialFacing, // +1: 右向き, -1: 左向き
+        moveLeft: false,
+        moveRight: false,
+        walkAnimPhase: 0,
+        walkDirectionRel: 0, // +1: 前進, -1: 後退, 0: 停止
+        stepCooldownTimer: 0,
+        stepTimer: 0,
+        stepDir: 0,
+        stepHadSwitchedSide: false,
+        hp: MAX_HP,
+        guardGauge: MAX_GUARD,
+        holdGuard: false,
+        guardBrokenLock: false,
+        blockstunTimer: 0,
+        attackSerial: 0,
+        state: 'idle',
+        stateTimer: 0,
+        stateDuration: 0,
+        currentAttack: null,
+        hasDealtHit: false,
+        pendingBlockRecovery: 0,
+        feintCount: 0,
+        maxSingleDamage: 0,
+        currentAngle: 0.34,
+        currentStretch: 1.0,
+        currentYaw: 0,
+        currentBodyLean: 0,
+        currentUpperLean: 0,
+        currentHeadPitch: 0,
+        painTimer: 0,
+        painType: 'none',
+        koFallProgress: 0
+      };
+    }
+
+    let gameMode = 'menu';
+    let timeLeft = MATCH_DURATION;
+    let hitstopTimer = 0;
+    let cameraShakeTimer = 0;
+    let cameraShakeIntensity = 0;
+
+    let p1 = createFighterState(saveData.playerName, -2.02, 1);
+    let p2 = createFighterState(getCurrentDifficulty().botName, 2.02, -1);
+
+    const menuUI = document.getElementById('menu-ui');
+    const battleUI = document.getElementById('battle-ui');
+    const resultModal = document.getElementById('result-modal');
+    const p1Badge = document.getElementById('p1-status-badge');
+    const p2Badge = document.getElementById('p2-status-badge');
+    const p1ActionTag = document.getElementById('p1-action-tag');
+    const p2ActionTag = document.getElementById('p2-action-tag');
+    const fxLayer = document.getElementById('fx-layer');
+
+    function showCombatPopup(side, text, colorClass = 'text-amber-300', offsetY = 0) {
+      const el = document.createElement('div');
+      el.className = `combat-popup font-black text-base sm:text-xl md:text-2xl text-stroke ${colorClass}`;
+      el.textContent = text;
+      el.style.left = side === 'left' ? '33%' : '67%';
+      el.style.top = `calc(44% + ${offsetY}px)`;
+      fxLayer.appendChild(el);
+      setTimeout(() => el.remove(), 860);
+    }
+
+    let finisherCutinActive = false;
+    let finisherZoomTimer = 0;
+    let finisherZoomAmount = 0;
+    const activeCutinMeshes = [];
+    function showCinematicCutin(kind, side) {
+      const isFinisher = kind === 'finisher';
+      const overlay = document.createElement('div');
+      overlay.className = `cinematic-cutin ${isFinisher ? 'finisher' : 'guardbreak'}`;
+      const panel = document.createElement('div');
+      panel.className = 'cutin-panel';
+      const kicker = document.createElement('div');
+      kicker.className = 'cutin-kicker';
+      kicker.textContent = isFinisher ? (side === 'left' ? 'FINAL STRIKE  /  PLAYER' : 'FINAL STRIKE  /  BOT') : 'DEFENSE SHATTERED';
+      const title = document.createElement('div');
+      title.className = 'cutin-title';
+      title.textContent = isFinisher ? 'FINISH!!' : 'GUARD BREAK!!';
+      const sub = document.createElement('div');
+      sub.className = 'cutin-sub';
+      sub.textContent = isFinisher ? '決着の一撃 — KNOCK OUT' : '防御を打ち砕いた！';
+      panel.append(kicker, title, sub);
+      panel.style.display = 'none';
+      overlay.appendChild(panel);
+      document.body.appendChild(overlay);
+      const cutinCanvas = document.createElement('canvas');
+      cutinCanvas.width = 1200;
+      cutinCanvas.height = 360;
+      const ctx = cutinCanvas.getContext('2d');
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.shadowColor = isFinisher ? '#ef4444' : '#ffffff';
+      ctx.shadowBlur = isFinisher ? 34 : 22;
+      ctx.font = '900 italic 112px Arial, sans-serif';
+      ctx.lineWidth = 12;
+      ctx.strokeStyle = isFinisher ? '#7f1d1d' : '#0f172a';
+      ctx.strokeText(isFinisher ? 'FINISH!!' : 'GUARD BREAK!!', 600, 170);
+      ctx.fillStyle = isFinisher ? '#fff7ed' : '#ffffff';
+      ctx.fillText(isFinisher ? 'FINISH!!' : 'GUARD BREAK!!', 600, 170);
+      ctx.shadowBlur = 12;
+      ctx.font = '900 34px Arial, sans-serif';
+      ctx.fillStyle = '#fef08a';
+      ctx.fillText(isFinisher ? 'FINAL STRIKE' : 'DEFENSE SHATTERED', 600, 285);
+      const cutinTexture = new THREE.CanvasTexture(cutinCanvas);
+      const cutinMaterial = new THREE.MeshBasicMaterial({
+        map: cutinTexture, transparent: true, depthWrite: false, depthTest: false, side: THREE.DoubleSide
+      });
+      const cutinMesh = new THREE.Mesh(
+        new THREE.PlaneGeometry(isFinisher ? 8.8 : 7.8, isFinisher ? 2.65 : 2.35),
+        cutinMaterial
+      );
+      cutinMesh.renderOrder = 100;
+      cutinMesh.position.set(0, 0.25, -11.0);
+      cutinMesh.quaternion.copy(camera.quaternion);
+      scene.add(cutinMesh);
+      activeCutinMeshes.push(cutinMesh);
+      setTimeout(() => {
+        const idx = activeCutinMeshes.indexOf(cutinMesh);
+        if (idx !== -1) activeCutinMeshes.splice(idx, 1);
+        scene.remove(cutinMesh);
+        cutinMesh.geometry.dispose();
+        cutinMaterial.dispose();
+        cutinTexture.dispose();
+      }, isFinisher ? 1750 : 1050);
+      if (isFinisher) {
+        finisherCutinActive = true;
+        finisherZoomTimer = 1.25;
+        finisherZoomAmount = 0.30;
+        cameraShakeTimer = Math.max(cameraShakeTimer, 0.65);
+        cameraShakeIntensity = Math.max(cameraShakeIntensity, 0.34);
+      } else {
+        cameraShakeTimer = Math.max(cameraShakeTimer, 0.32);
+        cameraShakeIntensity = Math.max(cameraShakeIntensity, 0.25);
+      }
+      setTimeout(() => overlay.remove(), isFinisher ? 1800 : 1100);
+    }
+
+    /**
+     * 左右ステップ開始リクエスト（クールタイム0.8秒・左右共有）
+     * ステップ中はキャラクター同士の押し出し判定が緩くなり、近距離なら裏へ回り込んでサイドチェンジ可能
+     */
+    function tryStartStep(fighter, opponent, stepDir, uiSide) {
+      if (gameMode !== 'battle') return false;
+      if (fighter.stepCooldownTimer > 0 || fighter.stepTimer > 0) return false;
+      if (fighter.state === 'hitstun' || fighter.state === 'stunned' || fighter.state === 'active' || fighter.state === 'recovery') return false;
+      if (fighter.blockstunTimer > 0) return false;
+
+      if (fighter.state === 'startup') {
+        if (fighter.currentAttack === 'heavy' && fighter.stateTimer <= HEAVY_FEINT_MAX) {
+          fighter.state = 'idle';
+          fighter.currentAttack = null;
+          fighter.stateTimer = 0;
+        } else {
+          return false;
+        }
+      }
+
+      fighter.stepDir = stepDir;
+      fighter.stepTimer = STEP_DURATION;
+      fighter.stepCooldownTimer = STEP_COOLDOWN;
+      fighter.stepHadSwitchedSide = false;
+
+      sfx.evade();
+      return true;
+    }
+
+    function tryStartAttack(fighter, type) {
+      if (gameMode !== 'battle') return false;
+      if (fighter.state !== 'idle' && fighter.state !== 'guard') return false;
+      if (fighter.blockstunTimer > 0) return false;
+
+      const move = MOVE_DATA[type];
+      fighter.state = 'startup';
+      fighter.currentAttack = type;
+      fighter.stateTimer = 0;
+      fighter.stateDuration = move.startup;
+      fighter.hasDealtHit = false;
+      fighter.pendingBlockRecovery = 0;
+      fighter.attackSerial++;
+
+      if (type === 'light') sfx.swingLight();
+      else sfx.chargeHeavy();
+      return true;
+    }
+
+    function tryFeintCancel(fighter) {
+      if (fighter.state !== 'startup' || fighter.currentAttack !== 'heavy') return false;
+      if (fighter.stateTimer < HEAVY_FEINT_MIN || fighter.stateTimer > HEAVY_FEINT_MAX) return false;
+      fighter.state = 'recovery';
+      fighter.stateTimer = 0;
+      fighter.stateDuration = FEINT_RECOVERY;
+      fighter.currentAttack = null;
+      fighter.pendingBlockRecovery = 0;
+      fighter.feintCount = (fighter.feintCount || 0) + 1;
+      return true;
+    }
+
+    function resolveAttackImpact(attacker, defender, attackerSide, defenderSide) {
+      const move = MOVE_DATA[attacker.currentAttack];
+      const reach = attacker.currentAttack === 'heavy' ? HEAVY_ATTACK_RANGE : LIGHT_ATTACK_RANGE;
+      const dx = defender.x - attacker.x;
+      const dist = Math.abs(dx);
+      // 攻撃中の向きは固定されているため、攻撃開始時にロックした向き（attacker.facing）の前方リーチ内に相手がいるか判定
+      // 相手がサイドチェンジして攻撃者の背後へ回った場合はヒットせず回避できる
+      const isInFront = dist > 0.08 && Math.sign(dx) === attacker.facing;
+      if (!isInFront || dist > reach) {
+        return;
+      }
+      const contactX = (attacker.x + defender.x) * 0.5;
+      const finalDamage = move.damage;
+      const finalGuardDamage = move.guardDamage;
+
+      if (defender.state === 'guard') {
+        sfx.guardBlock();
+        defender.guardGauge = Math.max(0, defender.guardGauge - finalGuardDamage);
+        defender.blockstunTimer = attacker.currentAttack === 'heavy' ? BLOCKSTUN_HEAVY : BLOCKSTUN_LIGHT;
+        attacker.pendingBlockRecovery = attacker.currentAttack === 'heavy' ? BLOCK_RECOVERY_HEAVY : BLOCK_RECOVERY_LIGHT;
+        hitstopTimer = attacker.currentAttack === 'heavy' ? 0.09 : 0.05;
+        cameraShakeTimer = 0.1;
+        cameraShakeIntensity = 0.08;
+        spawnHitParticles(contactX, 1.05, 0, '#22d3ee', 12);
+
+        if (defender.guardGauge <= 0) {
+          sfx.guardBreak();
+          defender.state = 'stunned';
+          defender.stateTimer = 0;
+          defender.stateDuration = GUARD_BREAK_STUN;
+          defender.painTimer = GUARD_BREAK_STUN;
+          defender.painType = 'guardbreak';
+          defender.holdGuard = false;
+          defender.guardBrokenLock = true;
+          defender.blockstunTimer = 0;
+          attacker.pendingBlockRecovery = 0;
+          hitstopTimer = 0.14;
+          cameraShakeTimer = 0.25;
+          cameraShakeIntensity = 0.22;
+          showCombatPopup(defenderSide, '💥 ガードブレイク!! 1.2秒気絶!', 'text-rose-400', -20);
+          showCinematicCutin('guardbreak', attackerSide);
+        } else {
+          const hint = attacker.currentAttack === 'heavy' ? '🛡️ ガード成功! 反撃チャンス!' : '🛡️ ガード!';
+          showCombatPopup(defenderSide, `${hint} (-${finalGuardDamage})`, 'text-cyan-300', -10);
+        }
+        return;
+      }
+
+      const isHeavyArmor = defender.state === 'startup' &&
+        defender.currentAttack === 'heavy' &&
+        defender.stateTimer >= HEAVY_ARMOR_START &&
+        attacker.currentAttack === 'light';
+
+      if (isHeavyArmor) {
+        attacker.pendingBlockRecovery = 0;
+        const armorDamage = Math.round(finalDamage * HEAVY_ARMOR_DAMAGE_RATE);
+        defender.hp = Math.max(0, defender.hp - armorDamage);
+        defender.painTimer = 0.35;
+        defender.painType = 'armor';
+        attacker.maxSingleDamage = Math.max(attacker.maxSingleDamage, armorDamage);
+        sfx.armor();
+        hitstopTimer = 0.06;
+        spawnHitParticles(defender.x, 1.1, 0, '#facc15', 14);
+        showCombatPopup(defenderSide, `🔥 強攻撃アーマー! (-${armorDamage})`, 'text-amber-300', -25);
+        if (defender.hp <= 0) showCinematicCutin('finisher', attackerSide);
+        checkMatchEnd();
+        return;
+      }
+
+      attacker.pendingBlockRecovery = 0;
+      defender.hp = Math.max(0, defender.hp - finalDamage);
+      defender.painTimer = attacker.currentAttack === 'heavy' ? 0.85 : 0.42;
+      defender.painType = 'hit';
+      attacker.maxSingleDamage = Math.max(attacker.maxSingleDamage, finalDamage);
+
+      if (attacker.currentAttack === 'heavy') {
+        sfx.hitHeavy();
+        hitstopTimer = 0.12;
+        cameraShakeTimer = 0.22;
+        cameraShakeIntensity = 0.22;
+        spawnHitParticles(contactX, 1.15, 0, '#f97316', 24);
+      } else {
+        sfx.hitLight();
+        hitstopTimer = 0.075;
+        cameraShakeTimer = 0.11;
+        cameraShakeIntensity = 0.1;
+        spawnHitParticles(contactX, 1.05, 0, '#facc15', 14);
+      }
+
+      if (defender.state !== 'stunned') {
+        defender.state = 'hitstun';
+        defender.stateTimer = 0;
+        defender.stateDuration = attacker.currentAttack === 'heavy' ? HITSTUN_HEAVY : HITSTUN_LIGHT;
+        defender.currentAttack = null;
+      }
+
+      showCombatPopup(defenderSide, `-${finalDamage}`, 'text-orange-300', 10);
+      if (defender.hp <= 0) showCinematicCutin('finisher', attackerSide);
+      checkMatchEnd();
+    }
+
+    function stepFighter(fighter, opponent, selfSide, oppSide, dt) {
+      if (fighter.blockstunTimer > 0) fighter.blockstunTimer = Math.max(0, fighter.blockstunTimer - dt);
+
+      if (fighter.state !== 'guard' && fighter.state !== 'stunned') {
+        fighter.guardGauge = Math.min(MAX_GUARD, fighter.guardGauge + 36 * dt);
+        if (fighter.guardBrokenLock && fighter.guardGauge >= GUARD_RECOVER_MIN) {
+          fighter.guardBrokenLock = false;
+        }
+      }
+
+      if (fighter.state === 'idle' || fighter.state === 'guard') {
+        if (fighter.holdGuard && !fighter.guardBrokenLock && fighter.guardGauge > 1) {
+          fighter.state = 'guard';
+        } else {
+          fighter.state = 'idle';
+        }
+        return;
+      }
+
+      fighter.stateTimer += dt;
+      if (fighter.stateTimer >= fighter.stateDuration) {
+        if (fighter.state === 'startup') {
+          const move = MOVE_DATA[fighter.currentAttack];
+          fighter.state = 'active';
+          fighter.stateTimer = 0;
+          fighter.stateDuration = move.active;
+          if (fighter.currentAttack === 'heavy') {
+            sfx.swingHeavy();
+            spawnHeavyWindRings(selfSide);
+          } else {
+            spawnLightImpact(selfSide);
+          }
+          if (!fighter.hasDealtHit) {
+            fighter.hasDealtHit = true;
+            resolveAttackImpact(fighter, opponent, selfSide, oppSide);
+          }
+        } else if (fighter.state === 'active') {
+          const move = MOVE_DATA[fighter.currentAttack];
+          fighter.state = 'recovery';
+          fighter.stateTimer = 0;
+          fighter.stateDuration = move.recovery + (fighter.pendingBlockRecovery || 0);
+          fighter.pendingBlockRecovery = 0;
+        } else {
+          fighter.state = (fighter.holdGuard && !fighter.guardBrokenLock) ? 'guard' : 'idle';
+          fighter.stateTimer = 0;
+          fighter.stateDuration = 0;
+          fighter.currentAttack = null;
+        }
+      }
+    }
+
+    /**
+     * ステージ境界クランプヘルパー（画面外・ステージ外への飛び出しを完全に防ぐ）
+     */
+    function clampFighterToStage(f) {
+      if (f.x < STAGE_MIN_X) f.x = STAGE_MIN_X;
+      if (f.x > STAGE_MAX_X) f.x = STAGE_MAX_X;
+    }
+
+    function updateSpatialPhysics(dt) {
+      [p1, p2].forEach(f => {
+        if (f.stepCooldownTimer > 0) {
+          f.stepCooldownTimer = Math.max(0, f.stepCooldownTimer - dt);
+        }
+      });
+
+      const prevRelSign = Math.sign(p2.x - p1.x);
+
+      // 1. 歩き移動＆ステップ移動処理
+      [p1, p2].forEach(f => {
+        const opp = f === p1 ? p2 : p1;
+        const uiSide = f === p1 ? 'left' : 'right';
+        f.walkDirectionRel = 0;
+
+        if (f.stepTimer > 0) {
+          const stepDt = Math.min(dt, f.stepTimer);
+          f.stepTimer = Math.max(0, f.stepTimer - dt);
+          const speed = STEP_DISTANCE / STEP_DURATION;
+          f.x += f.stepDir * speed * stepDt;
+          f.walkDirectionRel = (f.stepDir === f.facing) ? 1 : -1;
+          f.walkAnimPhase += dt * 22;
+
+          // ステップ中に相手と位置が入れ替わったか判定
+          const curRelSign = Math.sign(p2.x - p1.x);
+          if (!f.stepHadSwitchedSide && prevRelSign !== 0 && curRelSign !== 0 && prevRelSign !== curRelSign) {
+            f.stepHadSwitchedSide = true;
+            showCombatPopup(uiSide, '💨 サイドチェンジ!', 'text-amber-300', -28);
+          }
+
+          // ステップ終了時の自然な押し出し調整
+          if (f.stepTimer === 0) {
+            const distNow = Math.abs(f.x - opp.x);
+            if (distNow < BODY_MIN_SEPARATION) {
+              const pushDir = f.stepHadSwitchedSide ? f.stepDir : -f.stepDir;
+              f.x = opp.x + pushDir * BODY_MIN_SEPARATION;
+            }
+          }
+          return;
+        }
+
+        // 通常歩き移動
+        const canWalk = (f.state === 'idle' || f.state === 'guard') && f.blockstunTimer <= 0;
+        if (!canWalk) return;
+
+        let moveAxis = 0;
+        if (f.moveLeft && !f.moveRight) moveAxis = -1;
+        else if (f.moveRight && !f.moveLeft) moveAxis = 1;
+
+        if (moveAxis !== 0) {
+          const isForward = moveAxis === f.facing;
+          const baseSpeed = isForward ? WALK_FORWARD_SPEED : WALK_BACKWARD_SPEED;
+          const guardMult = f.state === 'guard' ? 0.65 : 1.0;
+          f.x += moveAxis * baseSpeed * guardMult * dt;
+          f.walkDirectionRel = isForward ? 1 : -1;
+          f.walkAnimPhase += dt * (isForward ? 13.5 : 10.5);
+        }
+      });
+
+      // 2. ステージ左右端での画面外飛び出し防止（1次クランプ）
+      clampFighterToStage(p1);
+      clampFighterToStage(p2);
+
+      // 3. キャラクター同士の押し出し判定（距離が近いほど強く、押し出し限界距離に近づくほど弱く滑らかに減衰）
+      const isAnyStepping = p1.stepTimer > 0 || p2.stepTimer > 0;
+      const activeMinSep = isAnyStepping ? STEP_MIN_SEPARATION : BODY_MIN_SEPARATION;
+      const baseStrength = isAnyStepping ? 0.14 : 0.48;
+
+      const diffX = p2.x - p1.x;
+      const dist = Math.abs(diffX);
+      if (dist < activeMinSep && activeMinSep > 0) {
+        // 限界距離(activeMinSep)に近づくほど0へ滑らかに減衰し、近いほど強く押し出すカーブ
+        const closeness = Math.max(0, Math.min(1, (activeMinSep - dist) / activeMinSep));
+        const smoothFalloff = closeness * closeness * (3 - 2 * closeness);
+        const pushDisplacement = (activeMinSep - dist) * smoothFalloff * baseStrength;
+
+        let sign = diffX >= 0 ? 1 : -1;
+        if (dist < 0.001) {
+          if (p1.stepTimer > 0) sign = -p1.stepDir;
+          else if (p2.stepTimer > 0) sign = p2.stepDir;
+        }
+        p1.x -= sign * pushDisplacement;
+        p2.x += sign * pushDisplacement;
+
+        // 押し出し後もステージ端からはみ出さないように逆側へ押し戻す
+        if (p1.x < STAGE_MIN_X) {
+          p1.x = STAGE_MIN_X;
+          p2.x = Math.min(STAGE_MAX_X, Math.max(p2.x, p1.x + activeMinSep * 0.65));
+        } else if (p1.x > STAGE_MAX_X) {
+          p1.x = STAGE_MAX_X;
+          p2.x = Math.max(STAGE_MIN_X, Math.min(p2.x, p1.x - activeMinSep * 0.65));
+        }
+
+        if (p2.x < STAGE_MIN_X) {
+          p2.x = STAGE_MIN_X;
+          p1.x = Math.min(STAGE_MAX_X, Math.max(p1.x, p2.x + activeMinSep * 0.65));
+        } else if (p2.x > STAGE_MAX_X) {
+          p2.x = STAGE_MAX_X;
+          p1.x = Math.max(STAGE_MIN_X, Math.min(p1.x, p2.x - activeMinSep * 0.65));
+        }
+      }
+
+      // 4. 最終的なステージ有効範囲クランプ（いかなる状況でも画面外・リング外に出ない）
+      clampFighterToStage(p1);
+      clampFighterToStage(p2);
+
+      // 5. 向き更新：攻撃モーション中（startup / active / recovery）およびガードブレイク気絶中は向きを固定し、サイドチェンジしても攻撃方向が変わらないようにする
+      const p1AttackLocked = p1.state === 'startup' || p1.state === 'active' || p1.state === 'recovery' || p1.state === 'stunned';
+      const p2AttackLocked = p2.state === 'startup' || p2.state === 'active' || p2.state === 'recovery' || p2.state === 'stunned';
+
+      if (!p1AttackLocked && p2.x !== p1.x) {
+        p1.facing = p2.x > p1.x ? 1 : -1;
+      }
+      if (!p2AttackLocked && p1.x !== p2.x) {
+        p2.facing = p1.x > p2.x ? 1 : -1;
+      }
+    }
+
+    /**
+     * ============================================================================
+     * 5. BOT AI (移動・ステップ・フレーム状況・三すくみ判断)
+     * ============================================================================
+     */
+    let botThinkTimer = 0;
+    let botDesiredGuard = false;
+    let botObservedAttackSerial = 0;
+    let botReactionTimer = 0;
+    let botReactionPending = false;
+    let botReactionAttack = null;
+    let botLastPlayerAttack = null;
+    let botRepeatedHeavy = 0;
+    let botRepeatedLight = 0;
+    let botLastDecision = 'neutral';
+    let botPunishCooldown = 0;
+    let botPlayerGuardTime = 0;
+    let botPlayerAttackCount = 0;
+    let botPlayerAttackType = null;
+    let botAdaptationTimer = 0;
+    let botLastLightTime = -999;
+    let botLightToGuardCount = 0;
+    let botLastWasLightAttack = false;
+    let botSawGuardAfterLightThisCycle = false;
+    let botSpecialCounterQueue = [];
+    let botMoveTimer = 0;
+    let botAllowInterruptForCurrentAttack = false;
+
+    function resetBotBrain() {
+      botThinkTimer = 0;
+      botDesiredGuard = false;
+      botObservedAttackSerial = p1.attackSerial;
+      botReactionTimer = 0;
+      botReactionPending = false;
+      botReactionAttack = null;
+      botLastPlayerAttack = null;
+      botRepeatedHeavy = 0;
+      botRepeatedLight = 0;
+      botLastDecision = 'neutral';
+      botPunishCooldown = 0;
+      botPlayerGuardTime = 0;
+      botPlayerAttackCount = 0;
+      botPlayerAttackType = null;
+      botAdaptationTimer = 0;
+      botLastLightTime = -999;
+      botLightToGuardCount = 0;
+      botLastWasLightAttack = false;
+      botSawGuardAfterLightThisCycle = false;
+      botSpecialCounterQueue = [];
+      botMoveTimer = 0;
+      botAllowInterruptForCurrentAttack = false;
+      p2.moveLeft = false;
+      p2.moveRight = false;
+    }
+
+    function botSetGuard(enabled) {
+      botDesiredGuard = !!enabled && !p2.guardBrokenLock && p2.guardGauge > 2;
+      p2.holdGuard = botDesiredGuard;
+      if (botDesiredGuard && (p2.state === 'idle' || p2.state === 'guard')) {
+        p2.state = 'guard';
+      } else if (!botDesiredGuard && p2.state === 'guard') {
+        p2.state = 'idle';
+      }
+      if (botDesiredGuard) botLastDecision = 'guard';
+    }
+
+    function isActuallyGuarding(fighter) {
+      return fighter.state === 'guard';
+    }
+
+    function performNaturalMistake(diff, context) {
+      if (diff.suboptimalChoiceChance <= 0) return false;
+      if (Math.random() >= diff.suboptimalChoiceChance) return false;
+      const canAct = (p2.state === 'idle' || p2.state === 'guard') && p2.blockstunTimer <= 0;
+      if (!canAct) return false;
+
+      if (context === 'vs_guard') {
+        botSetGuard(false);
+        if (tryStartAttack(p2, 'heavy')) {
+          botLastDecision = 'mistake-reckless-heavy';
+          return true;
+        }
+      } else if (context === 'punish') {
+        if (Math.random() < 0.55) {
+          botSetGuard(false);
+          botLastDecision = 'mistake-missed-punish';
+          return true;
+        }
+      } else if (context === 'neutral') {
+        const r = Math.random();
+        if (r < 0.5) {
+          botSetGuard(false);
+          if (tryStartAttack(p2, 'heavy')) {
+            botLastDecision = 'mistake-telegraphed-heavy';
+            return true;
+          }
+        } else if (p2.guardGauge > 40) {
+          botSetGuard(true);
+          botLastDecision = 'mistake-overguard';
+          return true;
+        }
+      }
+      return false;
+    }
+
+    function updateSmartBot(dt) {
+      if (gameMode !== 'battle') return;
+      const diff = getCurrentDifficulty();
+      const distToP1 = Math.abs(p1.x - p2.x);
+      const dirToP1 = p1.x >= p2.x ? 1 : -1;
+
+      // BOTの距離管理・移動・ステップ制御
+      botMoveTimer -= dt;
+      if (botMoveTimer <= 0) {
+        botMoveTimer = 0.14 + Math.random() * 0.12 + diff.thinkIntervalAdd * 0.5;
+        p2.moveLeft = false;
+        p2.moveRight = false;
+
+        if (p2.state === 'idle' || p2.state === 'guard') {
+          if ((p1.state === 'stunned' || p1.state === 'recovery') && distToP1 > LIGHT_ATTACK_RANGE - 0.3) {
+            if (p2.stepCooldownTimer <= 0 && Math.random() < (0.85 - diff.suboptimalChoiceChance * 0.5)) {
+              tryStartStep(p2, p1, dirToP1, 'right');
+            } else {
+              if (dirToP1 > 0) p2.moveRight = true;
+              else p2.moveLeft = true;
+            }
+          }
+          // 自分が画面端に追い詰められていて相手が近い時はステップですり抜けサイドチェンジを狙う
+          else if ((p2.x <= STAGE_MIN_X + 1.2 || p2.x >= STAGE_MAX_X - 1.2) && distToP1 <= 2.45 && p2.stepCooldownTimer <= 0) {
+            if (Math.random() < (0.68 - diff.suboptimalChoiceChance * 0.4)) {
+              tryStartStep(p2, p1, dirToP1, 'right');
+            }
+          }
+          else if (distToP1 > HEAVY_ATTACK_RANGE - 0.4) {
+            if (p2.stepCooldownTimer <= 0 && distToP1 > 5.0 && Math.random() < (0.55 - diff.suboptimalChoiceChance * 0.3)) {
+              tryStartStep(p2, p1, dirToP1, 'right');
+            } else {
+              if (dirToP1 > 0) p2.moveRight = true;
+              else p2.moveLeft = true;
+            }
+          }
+          else if (distToP1 > LIGHT_ATTACK_RANGE - 0.25) {
+            if (Math.random() < 0.68) {
+              if (dirToP1 > 0) p2.moveRight = true;
+              else p2.moveLeft = true;
+            }
+          } else if (distToP1 < BODY_MIN_SEPARATION + 0.35 && p1.state === 'startup' && p1.currentAttack === 'heavy') {
+            if (p2.stepCooldownTimer <= 0 && Math.random() < (0.55 - diff.missDefenseChance * 0.5)) {
+              tryStartStep(p2, p1, -dirToP1, 'right');
+            } else {
+              if (-dirToP1 > 0) p2.moveRight = true;
+              else p2.moveLeft = true;
+            }
+          }
+        }
+      }
+
+      botPunishCooldown = Math.max(0, botPunishCooldown - dt);
+      botAdaptationTimer = Math.max(0, botAdaptationTimer - dt);
+      const nowSec = performance.now() / 1000;
+      const p1GuardingNow = isActuallyGuarding(p1) || !!p1.holdGuard;
+      if (p1GuardingNow) {
+        botPlayerGuardTime += dt;
+        if (botLastWasLightAttack && !botSawGuardAfterLightThisCycle && (nowSec - botLastLightTime) <= 1.10) {
+          botSawGuardAfterLightThisCycle = true;
+          botLightToGuardCount = Math.min(6, botLightToGuardCount + 1);
+        }
+      } else {
+        botPlayerGuardTime = Math.max(0, botPlayerGuardTime - dt * 1.8);
+        if (p1.state === 'idle' && !botLastWasLightAttack && botLightToGuardCount > 0) {
+          botLightToGuardCount = Math.max(0, botLightToGuardCount - dt * 0.25);
+        }
+      }
+
+      if (p1.attackSerial !== botObservedAttackSerial) {
+        botObservedAttackSerial = p1.attackSerial;
+        botReactionAttack = p1.currentAttack;
+        botAllowInterruptForCurrentAttack = Math.random() < diff.interruptScale;
+        if (botReactionAttack === 'light') {
+          if (botLastWasLightAttack && !botSawGuardAfterLightThisCycle && botLightToGuardCount > 0) {
+            botLightToGuardCount = Math.max(0, botLightToGuardCount - 1);
+          }
+          botLastLightTime = nowSec;
+          botLastWasLightAttack = true;
+          botSawGuardAfterLightThisCycle = false;
+        } else {
+          botLastWasLightAttack = false;
+          botSawGuardAfterLightThisCycle = false;
+        }
+        botReactionTimer = 0.29 + Math.random() * 0.11 + diff.reactionDelayAdd * (0.75 + Math.random() * 0.5);
+        botReactionPending = true;
+        if (botReactionAttack === botLastPlayerAttack) {
+          botPlayerAttackCount++;
+          if (botReactionAttack === 'heavy') botRepeatedHeavy++;
+          if (botReactionAttack === 'light') botRepeatedLight++;
+        } else {
+          botPlayerAttackCount = 1;
+          botRepeatedHeavy = botReactionAttack === 'heavy' ? 1 : 0;
+          botRepeatedLight = botReactionAttack === 'light' ? 1 : 0;
+        }
+        botPlayerAttackType = botReactionAttack;
+        botLastPlayerAttack = botReactionAttack;
+      }
+
+      const playerIsGuarding = isActuallyGuarding(p1);
+
+      const incomingMove = p1.state === 'startup' && p1.currentAttack
+        ? MOVE_DATA[p1.currentAttack] : null;
+      const wouldGuardBreakBot = !!incomingMove && p2.guardGauge <= incomingMove.guardDamage;
+      if (wouldGuardBreakBot && (p2.state === 'guard' || p2.holdGuard)) {
+        if (Math.random() >= diff.missDefenseChance) {
+          botSetGuard(false);
+          botLastDecision = 'avoid-imminent-guard-break';
+        }
+      }
+
+      const heavyWillBreakPlayerGuard =
+        playerIsGuarding && p1.guardGauge <= MOVE_DATA.heavy.guardDamage;
+      const feintRate = 0.35 * (1 - diff.suboptimalChoiceChance);
+      if (playerIsGuarding && !heavyWillBreakPlayerGuard &&
+          p2.state === 'startup' && p2.currentAttack === 'heavy' &&
+          p2.stateTimer >= HEAVY_FEINT_MIN && p2.stateTimer <= HEAVY_FEINT_MAX &&
+          Math.random() < feintRate) {
+        if (tryFeintCancel(p2)) {
+          p2.holdGuard = false;
+          botDesiredGuard = false;
+          botReactionPending = false;
+          botLastDecision = 'feint-vs-guard';
+          showCombatPopup('right', '↩ フェイント!', 'text-cyan-300', -28);
+          return;
+        }
+      }
+
+      if (botReactionPending) {
+        botReactionTimer = Math.max(0, botReactionTimer - dt);
+        const canReact = (p2.state === 'idle' || p2.state === 'guard') && p2.blockstunTimer <= 0;
+        if (botReactionTimer <= 0 && canReact) {
+          botReactionPending = false;
+
+          if (diff.missDefenseChance > 0 && Math.random() < diff.missDefenseChance) {
+            botSetGuard(false);
+            botLastDecision = 'reaction-miss';
+            return;
+          }
+
+          const incomingForReact = (p1.currentAttack ? MOVE_DATA[p1.currentAttack] : MOVE_DATA.heavy);
+          const willBreakBotShield = p2.guardGauge <= incomingForReact.guardDamage;
+          if (willBreakBotShield) {
+            const wrongGuardChance = diff.id === 'easy' ? 0.55 : (diff.id === 'normal' ? 0.28 : 0.0);
+            if (wrongGuardChance > 0 && Math.random() < wrongGuardChance) {
+              botSetGuard(true);
+              botLastDecision = 'mistake-guard-into-break';
+              return;
+            }
+            botSetGuard(false);
+            if (tryStartAttack(p2, 'heavy')) {
+              botLastDecision = 'desperate-heavy-on-break-danger';
+              return;
+            }
+          }
+
+          const repeated = (botReactionAttack === 'heavy' && botRepeatedHeavy >= 2) ||
+                           (botReactionAttack === 'light' && botRepeatedLight >= 2);
+          const threatening = p1.state === 'startup' || p1.state === 'active';
+          if (threatening && repeated && p2.guardGauge > 24) {
+            botSetGuard(true);
+            botLastDecision = 'read-repeat';
+            return;
+          }
+          if (p1.state === 'startup' && p1.currentAttack === 'heavy') {
+            const remaining = Math.max(0, p1.stateDuration - p1.stateTimer);
+            if (botAllowInterruptForCurrentAttack && !repeated && remaining > MOVE_DATA.light.startup + 0.15 && tryStartAttack(p2, 'light')) {
+              botSetGuard(false);
+              botLastDecision = 'interrupt';
+              return;
+            }
+            botSetGuard(p2.guardGauge > 18);
+            return;
+          }
+          if (p1.state === 'startup' && p1.currentAttack === 'light') {
+            botSetGuard(p2.guardGauge > 18);
+            return;
+          }
+        }
+      }
+
+      botThinkTimer -= dt;
+      if (botThinkTimer > 0) return;
+      botThinkTimer = 0.15 + Math.random() * 0.06 + diff.thinkIntervalAdd * (0.7 + Math.random() * 0.6);
+
+      if (distToP1 > HEAVY_ATTACK_RANGE + 0.25) {
+        botSetGuard(false);
+        return;
+      }
+
+      if (p2.state === 'stunned' || p2.state === 'hitstun' || p2.state === 'active' ||
+          p2.state === 'recovery' || p2.blockstunTimer > 0 || p2.state === 'startup') {
+        if (p2.state !== 'startup') botSetGuard(false);
+        return;
+      }
+      const canAct = p2.state === 'idle' || p2.state === 'guard';
+      if (!canAct) return;
+      const p1Remaining = Math.max(0, p1.stateDuration - p1.stateTimer);
+      const ownGuardLow = p2.guardGauge < 48;
+      const playerSpamsLight = botRepeatedLight >= 2;
+      const playerSpamsHeavy = botRepeatedHeavy >= 2;
+      const playerHasPattern = playerSpamsLight || playerSpamsHeavy;
+
+      if (p1.state === 'recovery' || p1.state === 'stunned' || p1.state === 'hitstun') {
+        if (performNaturalMistake(diff, 'punish')) return;
+        const isGuardBreak = p1.state === 'stunned';
+        const canHeavyPunish = isGuardBreak || p1Remaining >= MOVE_DATA.heavy.startup + 0.10;
+        const canLightPunish = isGuardBreak || p1Remaining >= MOVE_DATA.light.startup + 0.05;
+        botSetGuard(false);
+        if (botPunishCooldown <= 0 && canHeavyPunish && p2.guardGauge > 38 &&
+            (isGuardBreak || p1Remaining >= 0.85 || playerHasPattern) &&
+            (isGuardBreak || Math.random() < 0.50)) {
+          if (tryStartAttack(p2, 'heavy')) {
+            botPunishCooldown = 0.18;
+            botLastDecision = 'read-and-heavy-punish';
+            return;
+          }
+        }
+        if (canLightPunish && tryStartAttack(p2, 'light')) {
+          botLastDecision = 'light-punish';
+          return;
+        }
+        return;
+      }
+
+      if (isActuallyGuarding(p1)) {
+        if (performNaturalMistake(diff, 'vs_guard')) return;
+        botSetGuard(false);
+        const heavyWouldBreak = p1.guardGauge <= MOVE_DATA.heavy.guardDamage;
+        if (heavyWouldBreak) {
+          if (tryStartAttack(p2, 'heavy')) botLastDecision = 'guaranteed-guard-break';
+        } else {
+          if (tryStartAttack(p2, 'light')) botLastDecision = 'guard-gauge-chip';
+        }
+        return;
+      }
+
+      if (p1.state === 'startup' || p1.state === 'active') {
+        if (diff.missDefenseChance > 0 && Math.random() < diff.missDefenseChance * 0.7) {
+          botSetGuard(false);
+          botLastDecision = 'mistake-open-during-attack';
+          return;
+        }
+        const incomingActiveMove = p1.currentAttack ? MOVE_DATA[p1.currentAttack] : MOVE_DATA.heavy;
+        if (p2.guardGauge <= incomingActiveMove.guardDamage) {
+          const wrongGuardChance = diff.id === 'easy' ? 0.50 : (diff.id === 'normal' ? 0.25 : 0.0);
+          if (wrongGuardChance > 0 && Math.random() < wrongGuardChance) {
+            botSetGuard(true);
+            botLastDecision = 'mistake-guard-into-break';
+            return;
+          }
+          botSetGuard(false);
+          if (tryStartAttack(p2, 'heavy')) {
+            botLastDecision = 'desperate-heavy-on-break-danger';
+            return;
+          }
+        }
+        if (playerHasPattern && p2.guardGauge > 22 && Math.random() < 0.82) {
+          botSetGuard(true);
+          botLastDecision = 'pattern-defense';
+          return;
+        }
+        botSetGuard(p2.guardGauge > 20);
+        return;
+      }
+
+      const isRepeatingLightGuard = botLightToGuardCount >= 1.5;
+      if (isRepeatingLightGuard && diff.lightGuardCounterSkill > 0) {
+        const triggerProb = Math.min(0.98, diff.lightGuardCounterSkill * (botLightToGuardCount >= 2.5 ? 0.96 : 0.78));
+        if (botSpecialCounterQueue.length === 0 && Math.random() < triggerProb) {
+          if (diff.id === 'hard') {
+            botSpecialCounterQueue = ['heavy', 'heavy'];
+          } else if (diff.id === 'normal') {
+            botSpecialCounterQueue = botLightToGuardCount >= 2.5 ? ['heavy', 'light'] : ['heavy'];
+          } else {
+            botSpecialCounterQueue = ['heavy'];
+          }
+        }
+
+        if (botSpecialCounterQueue.length > 0 && p2.state === 'idle' && p2.blockstunTimer <= 0) {
+          botSetGuard(false);
+          const nextSpecialMove = botSpecialCounterQueue[0];
+          if (nextSpecialMove === 'heavy' && p2.guardGauge > 30) {
+            if (tryStartAttack(p2, 'heavy')) {
+              botSpecialCounterQueue.shift();
+              botLastDecision = 'special-anti-light-guard-heavy';
+              return;
+            }
+          } else if (tryStartAttack(p2, 'light')) {
+            botSpecialCounterQueue.shift();
+            botLastDecision = 'special-anti-light-guard-light';
+            return;
+          }
+        }
+      }
+
+      if (p1.state === 'idle') {
+        const shieldBreakDanger = p2.guardGauge <= MOVE_DATA.heavy.guardDamage;
+        if (shieldBreakDanger) {
+          const wrongGuardChance = diff.id === 'easy' ? 0.45 : (diff.id === 'normal' ? 0.22 : 0.0);
+          if (wrongGuardChance > 0 && Math.random() < wrongGuardChance) {
+            botSetGuard(true);
+            botLastDecision = 'mistake-guard-when-low-shield';
+            return;
+          }
+          botSetGuard(false);
+          if (tryStartAttack(p2, 'heavy')) {
+            botLastDecision = 'desperate-heavy-on-low-shield';
+            return;
+          }
+        }
+        if (performNaturalMistake(diff, 'neutral')) return;
+        if (ownGuardLow) {
+          botSetGuard(false);
+          return;
+        }
+        if (playerHasPattern && p2.guardGauge > 55 && Math.random() < 0.58) {
+          botSetGuard(true);
+          botLastDecision = 'bait-and-punish';
+          return;
+        }
+        botSetGuard(false);
+        const roll = Math.random();
+        if (playerSpamsLight && roll < 0.45) {
+          if (tryStartAttack(p2, 'heavy')) botLastDecision = 'anti-light-spam';
+        } else if (playerSpamsHeavy && roll < 0.48) {
+          if (tryStartAttack(p2, 'heavy')) botLastDecision = 'anti-heavy-spam';
+        } else if (botPlayerGuardTime > 0.50 && roll < 0.55) {
+          if (tryStartAttack(p2, 'heavy')) botLastDecision = 'anti-turtle';
+        } else if (roll < 0.30) {
+          if (tryStartAttack(p2, 'light')) botLastDecision = 'neutral-light';
+        } else if (roll < 0.52 && p2.guardGauge > 65) {
+          if (tryStartAttack(p2, 'heavy')) botLastDecision = 'neutral-heavy';
+        } else {
+          botLastDecision = 'observe';
+        }
+      }
+    }
+
+    function isDefeatedCheck(fighter) {
+      return (gameMode === 'result' && fighter.hp <= 0) ||
+        (gameMode === 'result' && fighter.hp < (fighter === p1 ? p2.hp : p1.hp));
+    }
+
+    function syncFighterVisuals(fighter, rig, actionTagEl, dt) {
+      const dir = fighter.facing || rig.baseDir;
+      rig.dir = dir;
+      rig.rootGroup.position.x = fighter.x;
+      // 攻撃中（startup / active / recovery）およびガードブレイク気絶中は視覚上の向きもロックし、サイドチェンジしても攻撃方向が反転しないようにする
+      const visualFacingLocked =
+        fighter.state === 'startup' ||
+        fighter.state === 'active' ||
+        fighter.state === 'recovery' ||
+        fighter.state === 'stunned';
+      if (!visualFacingLocked) {
+        rig.rootGroup.rotation.y = (dir === rig.baseDir) ? 0 : Math.PI;
+      }
+
+      // 歩きモーション（前進 vs 後退で足の運びを変える）
+      if (rig.legGroups && rig.legGroups.length === 2) {
+        const isWalking = fighter.walkDirectionRel !== 0 && !isDefeatedCheck(fighter);
+        if (isWalking) {
+          const swing = Math.sin(fighter.walkAnimPhase) * (fighter.stepTimer > 0 ? 0.65 : 0.42);
+          const dirSign = fighter.walkDirectionRel > 0 ? 1 : -1;
+          rig.legGroups[0].group.rotation.z = rig.baseDir * dirSign * swing;
+          rig.legGroups[1].group.rotation.z = -rig.baseDir * dirSign * swing;
+          rig.lowerBody.position.y = Math.abs(Math.cos(fighter.walkAnimPhase)) * 0.06;
+        } else {
+          rig.legGroups[0].group.rotation.z *= 0.8;
+          rig.legGroups[1].group.rotation.z *= 0.8;
+          rig.lowerBody.position.y *= 0.8;
+        }
+      }
+
+      let targetAngle = 0.34;
+      let targetPivotY = rig.basePivotY;
+      let targetStretch = 1.0;
+      let targetYaw = 0;
+      let emissiveHex = '#000000';
+      let emissiveInt = 0.0;
+      let shieldOpacity = 0.0;
+
+      if (fighter.state === 'startup') {
+        const progress = Math.min(1, fighter.stateTimer / fighter.stateDuration);
+        const heightWarnColor = fighter.currentAttack === 'heavy' ? '#ef4444' : '#38bdf8';
+        if (fighter.currentAttack === 'light') {
+          targetYaw = -0.55;
+          targetStretch = 0.90;
+          emissiveHex = heightWarnColor;
+          emissiveInt = 0.55;
+        } else {
+          targetYaw = -0.78;
+          targetStretch = 0.78;
+          emissiveHex = '#ef4444';
+          emissiveInt = 0.6 + Math.sin(progress * Math.PI * 8) * 0.3;
+          rig.auraMesh.rotation.x += dt * 14;
+          rig.auraMesh.scale.setScalar(1.0 + Math.sin(progress * 20) * 0.18);
+        }
+      } else if (fighter.state === 'active') {
+        if (fighter.currentAttack === 'light') {
+          targetYaw = 0.55;
+          targetStretch = 1.15;
+          emissiveHex = '#fbbf24';
+          emissiveInt = 0.55;
+        } else {
+          targetYaw = 0.12;
+          targetStretch = 1.92;
+          emissiveHex = '#f97316';
+          emissiveInt = 0.8;
+        }
+      } else if (fighter.state === 'recovery') {
+        targetYaw = 0.25;
+        targetStretch = fighter.currentAttack === 'heavy' ? 1.18 : 1.02;
+        emissiveHex = '#38bdf8';
+        emissiveInt = 0.25;
+      } else if (fighter.state === 'guard') {
+        shieldOpacity = 0.36;
+        const ratio = fighter.guardGauge / MAX_GUARD;
+        if (ratio > 0.5) rig.shieldMat.color.set('#22d3ee');
+        else if (ratio > 0.25) rig.shieldMat.color.set('#facc15');
+        else rig.shieldMat.color.set('#f43f5e');
+        rig.shieldWire.rotation.y += dt * 3;
+      } else if (fighter.state === 'hitstun') {
+        targetAngle += 0.28;
+        targetYaw = -0.35;
+        emissiveHex = '#ffffff';
+        emissiveInt = 0.65;
+      } else if (fighter.state === 'stunned') {
+        targetAngle = 0.08;
+        targetYaw = Math.sin(performance.now() * 0.03) * 0.35;
+        emissiveHex = '#a855f7';
+        emissiveInt = 0.55;
+      }
+
+      if (fighter.painTimer > 0) {
+        fighter.painTimer = Math.max(0, fighter.painTimer - dt);
+        if (fighter.painTimer === 0) fighter.painType = 'none';
+      }
+
+      const isDefeated = isDefeatedCheck(fighter);
+      const isInPain = !isDefeated && (
+        fighter.state === 'hitstun' ||
+        fighter.state === 'stunned' ||
+        fighter.painTimer > 0
+      );
+
+      let targetBodyLean = fighter.walkDirectionRel !== 0
+        ? -(fighter.walkDirectionRel > 0 ? 0.09 : -0.08)
+        : 0;
+      let targetUpperLean = -(fighter.currentAngle - 0.34) * 0.25;
+      let targetHeadPitch = 0;
+      let painShakeX = 0;
+      let painShakeZ = 0;
+
+      if (isDefeated) {
+        fighter.koFallProgress = Math.min(1, fighter.koFallProgress + dt * 2.6);
+        const t = fighter.koFallProgress;
+        const fallEase = t < 0.75
+          ? (t / 0.75) * (t / 0.75)
+          : 1.0 - Math.sin(((t - 0.75) / 0.25) * Math.PI) * 0.06;
+        targetBodyLean = 1.46 * fallEase;
+        targetUpperLean = 0.18 * fallEase;
+        targetHeadPitch = 0.32 * fallEase;
+        targetAngle = 0.12;
+        targetStretch = 0.94;
+      } else {
+        fighter.koFallProgress = 0;
+        if (fighter.state === 'stunned' || fighter.painType === 'guardbreak') {
+          targetBodyLean = -0.24;
+          targetUpperLean = -0.38;
+          targetHeadPitch = -0.35;
+          painShakeX = Math.sin(performance.now() * 0.065) * 0.05;
+          painShakeZ = Math.cos(performance.now() * 0.055) * 0.05;
+        } else if (isInPain) {
+          const painRatio = Math.min(1, Math.max(fighter.painTimer / 0.45, fighter.state === 'hitstun' ? 0.7 : 0));
+          targetBodyLean = 0.26 * painRatio;
+          targetUpperLean = 0.34 * painRatio;
+          targetHeadPitch = 0.38 * painRatio;
+          painShakeX = Math.sin(performance.now() * 0.075) * 0.045 * painRatio;
+          painShakeZ = Math.cos(performance.now() * 0.06) * 0.04 * painRatio;
+        }
+      }
+
+      const lerpSpeed = Math.min(1, dt * 24);
+      fighter.currentAngle += (targetAngle - fighter.currentAngle) * lerpSpeed;
+      fighter.currentStretch += (targetStretch - fighter.currentStretch) * lerpSpeed;
+      fighter.currentYaw += (targetYaw - fighter.currentYaw) * lerpSpeed;
+      fighter.currentBodyLean += (targetBodyLean - fighter.currentBodyLean) * Math.min(1, dt * 16);
+      fighter.currentUpperLean += (targetUpperLean - fighter.currentUpperLean) * lerpSpeed;
+      fighter.currentHeadPitch += (targetHeadPitch - fighter.currentHeadPitch) * lerpSpeed;
+
+      if (rig.bodyTiltGroup) {
+        rig.bodyTiltGroup.rotation.z = rig.baseDir * fighter.currentBodyLean;
+        rig.bodyTiltGroup.position.set(
+          painShakeX - Math.sin(Math.abs(fighter.currentBodyLean)) * rig.baseDir * 0.12,
+          isDefeated ? 0.28 * fighter.koFallProgress : 0,
+          painShakeZ
+        );
+      }
+
+      rig.pivotGroup.position.y += (targetPivotY - rig.pivotGroup.position.y) * lerpSpeed;
+      rig.pivotGroup.rotation.z = rig.baseDir * fighter.currentAngle;
+      rig.pivotGroup.rotation.y = rig.baseDir * fighter.currentYaw;
+      rig.sausageVisual.scale.set(fighter.currentStretch, 1, 1);
+      if (rig.upperBody) {
+        rig.upperBody.rotation.y = rig.baseDir * fighter.currentYaw * 0.45;
+        rig.upperBody.rotation.z = rig.baseDir * fighter.currentUpperLean;
+      }
+      if (rig.headGroup) {
+        rig.headGroup.rotation.z = rig.baseDir * fighter.currentHeadPitch;
+      }
+
+      const showPainFace = isInPain || isDefeated;
+      if (rig.normalEyes) rig.normalEyes.forEach(e => { e.visible = !showPainFace; });
+      if (rig.painEyes) rig.painEyes.forEach(e => { e.visible = showPainFace; });
+      if (rig.painBrows) rig.painBrows.forEach(b => { b.visible = showPainFace; });
+      if (rig.painMouth) rig.painMouth.visible = showPainFace;
+      if (rig.skinToneMat) {
+        rig.skinToneMat.emissive.set(showPainFace ? '#ef4444' : '#000000');
+        rig.skinToneMat.emissiveIntensity = showPainFace ? 0.28 : 0.0;
+      }
+
+      rig.sausageMat.emissive.set(emissiveHex);
+      rig.sausageMat.emissiveIntensity = emissiveInt;
+      rig.shieldMesh.visible = shieldOpacity > 0.001;
+      rig.shieldWire.visible = shieldOpacity > 0.001;
+      rig.shieldMat.opacity = shieldOpacity;
+      rig.shieldWire.material.opacity = shieldOpacity * 1.4;
+      rig.auraMat.opacity = 0;
+
+      if (gameMode === 'battle') {
+        const stateLabels = {
+          idle: { text: '待機中', cls: 'bg-slate-900/90 text-slate-200 border-slate-500' },
+          guard: { text: '🛡️ ガード中', cls: 'bg-cyan-950/95 text-cyan-300 border-cyan-400' },
+          startup: fighter.currentAttack === 'heavy'
+            ? { text: '🔥 強攻撃チャージ!!', cls: 'bg-red-950/95 text-amber-300 border-amber-400 scale-115' }
+            : { text: '⚡ 弱攻撃発生!', cls: 'bg-amber-950/95 text-amber-300 border-amber-400 scale-110' },
+          active: fighter.currentAttack === 'heavy'
+            ? { text: '💥 強攻撃!!', cls: 'bg-rose-600 text-white border-white scale-115' }
+            : { text: '⚡ 弱攻撃!', cls: 'bg-orange-600 text-white border-amber-200' },
+          recovery: fighter.currentAttack === 'heavy'
+            ? { text: '💦 大隙! (反撃可)', cls: 'bg-sky-950/95 text-sky-300 border-sky-400' }
+            : { text: '⏱️ 小隙', cls: 'bg-slate-800/95 text-slate-300 border-slate-500' },
+          hitstun: { text: '💫 硬直', cls: 'bg-purple-950/95 text-purple-200 border-purple-400' },
+          stunned: { text: '😵 気絶中! (操作不能)', cls: 'bg-rose-900 text-rose-200 border-rose-400 animate-pulse' }
+        };
+
+        const info = stateLabels[fighter.state] || stateLabels.idle;
+        actionTagEl.textContent = info.text;
+        actionTagEl.className = `px-3.5 py-1 rounded-full text-xs sm:text-sm md:text-base font-black tracking-wider border-2 shadow-lg transition-transform duration-75 ${info.cls}`;
+
+        const headWorld = new THREE.Vector3(fighter.x, 3.35, 0);
+        headWorld.project(camera);
+        const screenPctX = Math.max(12, Math.min(88, (headWorld.x * 0.5 + 0.5) * 100));
+        const badgeEl = fighter === p1 ? p1Badge : p2Badge;
+        badgeEl.style.left = `${screenPctX}%`;
+        badgeEl.style.right = 'auto';
+        badgeEl.style.transform = 'translateX(-50%)';
+      }
+    }
+
+    /**
+     * ============================================================================
+     * 7. 試合進行・リザルト・UI管理
+     * ============================================================================
+     */
+    function updateBattleHUD() {
+      document.getElementById('hud-p1-name').textContent = saveData.playerName;
+      document.getElementById('hud-p1-hp-text').textContent = `${p1.hp} / ${MAX_HP}`;
+      document.getElementById('hud-p2-hp-text').textContent = `${p2.hp} / ${MAX_HP}`;
+
+      const p1HpPct = (p1.hp / MAX_HP) * 100;
+      const p2HpPct = (p2.hp / MAX_HP) * 100;
+      const p1Bar = document.getElementById('hud-p1-hp-bar');
+      const p2Bar = document.getElementById('hud-p2-hp-bar');
+
+      p1Bar.style.width = `${p1HpPct}%`;
+      p2Bar.style.width = `${p2HpPct}%`;
+
+      p1Bar.className = `h-full rounded-full transition-all duration-100 ${
+        p1HpPct > 50 ? 'bg-gradient-to-r from-emerald-400 to-lime-400' :
+        p1HpPct > 25 ? 'bg-gradient-to-r from-amber-400 to-yellow-300' :
+        'bg-gradient-to-r from-rose-600 to-red-400'
+      }`;
+      p2Bar.className = `h-full rounded-full transition-all duration-100 ${
+        p2HpPct > 50 ? 'bg-gradient-to-l from-emerald-400 to-lime-400' :
+        p2HpPct > 25 ? 'bg-gradient-to-l from-amber-400 to-yellow-300' :
+        'bg-gradient-to-l from-rose-600 to-red-400'
+      }`;
+
+      const p1GuardBar = document.getElementById('hud-p1-guard-bar');
+      const p2GuardBar = document.getElementById('hud-p2-guard-bar');
+      p1GuardBar.style.width = `${(p1.guardGauge / MAX_GUARD) * 100}%`;
+      p2GuardBar.style.width = `${(p2.guardGauge / MAX_GUARD) * 100}%`;
+      p1GuardBar.className = p1.guardBrokenLock
+        ? 'h-full bg-gradient-to-r from-rose-600 to-amber-500 rounded-full transition-all duration-75 opacity-60'
+        : 'h-full bg-gradient-to-r from-cyan-400 to-blue-500 rounded-full transition-all duration-75';
+      p2GuardBar.className = p2.guardBrokenLock
+        ? 'h-full bg-gradient-to-l from-rose-600 to-amber-500 rounded-full transition-all duration-75 opacity-60'
+        : 'h-full bg-gradient-to-l from-cyan-400 to-blue-500 rounded-full transition-all duration-75';
+
+      const mins = Math.floor(Math.ceil(timeLeft) / 60);
+      const secs = Math.ceil(timeLeft) % 60;
+      document.getElementById('hud-timer').textContent =
+        `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+    }
+
+    function showCenterBanner(text, duration = 1100) {
+      const banner = document.getElementById('center-banner');
+      const bannerText = document.getElementById('center-banner-text');
+      bannerText.textContent = text;
+      banner.classList.remove('hidden');
+      setTimeout(() => banner.classList.add('hidden'), duration);
+    }
+
+    function startMatch() {
+      sfx.init();
+      const diff = getCurrentDifficulty();
+      p1 = createFighterState(saveData.playerName, -2.02, 1);
+      p2 = createFighterState(diff.botName, 2.02, -1);
+      document.getElementById('hud-p2-name').textContent = diff.botName;
+      resetBotBrain();
+
+      const botSkin = SKINS[Math.floor(Math.random() * SKINS.length)];
+      p2Rig.applySkin(botSkin.id);
+
+      timeLeft = MATCH_DURATION;
+      hitstopTimer = 0;
+      finisherCutinActive = false;
+      gameMode = 'battle';
+
+      menuUI.classList.add('hidden');
+      resultModal.classList.add('hidden');
+      battleUI.classList.remove('hidden');
+      p1Badge.classList.remove('hidden');
+      p2Badge.classList.remove('hidden');
+
+      updateBattleHUD();
+      showCenterBanner('FIGHT!', 1000);
+    }
+
+    function checkMatchEnd() {
+      if (gameMode !== 'battle') return;
+      if (p1.hp <= 0 || p2.hp <= 0) {
+        sfx.ko();
+        finishMatch(p1.hp <= 0 && p2.hp <= 0 ? 'draw' : (p2.hp <= 0 ? 'win' : 'lose'), 'KO決着！');
+      } else if (timeLeft <= 0) {
+        if (p1.hp > p2.hp) finishMatch('win', 'タイムアップ！残りHP判定勝ち');
+        else if (p2.hp > p1.hp) finishMatch('lose', 'タイムアップ！残りHP判定負け');
+        else finishMatch('draw', 'タイムアップ！完全同点引き分け');
+      }
+    }
+
+    function finishMatch(outcome, reasonText) {
+      gameMode = 'result';
+      p1.holdGuard = false;
+      p2.holdGuard = false;
+
+      showCenterBanner(outcome === 'draw' ? 'DRAW!' : 'K.O.!', 1100);
+
+      const activeDiff = getCurrentDifficulty();
+      let coinsEarned = 0;
+      if (outcome === 'win') {
+        coinsEarned = activeDiff.winReward;
+        saveData.stats.wins += 1;
+      } else if (outcome === 'lose') {
+        coinsEarned = 20;
+        saveData.stats.losses += 1;
+      } else {
+        coinsEarned = 60;
+        saveData.stats.draws += 1;
+      }
+
+      saveData.coins += coinsEarned;
+      saveData.stats.totalCoinsEarned += coinsEarned;
+      persistSaveData();
+
+      setTimeout(() => {
+        const titleEl = document.getElementById('result-title');
+        if (outcome === 'win') {
+          titleEl.textContent = 'YOU WIN!';
+          titleEl.className = 'text-4xl sm:text-5xl font-black text-amber-400 text-stroke mb-2';
+        } else if (outcome === 'lose') {
+          titleEl.textContent = 'YOU LOSE...';
+          titleEl.className = 'text-4xl sm:text-5xl font-black text-rose-400 text-stroke mb-2';
+        } else {
+          titleEl.textContent = 'DRAW GAME';
+          titleEl.className = 'text-4xl sm:text-5xl font-black text-sky-300 text-stroke mb-2';
+        }
+
+        document.getElementById('result-reason').textContent = reasonText;
+        document.getElementById('result-hp-summary').textContent = `${p1.hp} / ${p2.hp}`;
+        document.getElementById('result-max-dmg').textContent = `${p1.maxSingleDamage}`;
+        document.getElementById('result-coins-earned').textContent = `+${coinsEarned} 🪙`;
+
+        resultModal.classList.remove('hidden');
+      }, finisherCutinActive ? 1850 : 950);
+    }
+
+    function returnToMenu() {
+      gameMode = 'menu';
+      resultModal.classList.add('hidden');
+      battleUI.classList.add('hidden');
+      p1Badge.classList.add('hidden');
+      p2Badge.classList.add('hidden');
+      menuUI.classList.remove('hidden');
+
+      p1 = createFighterState(saveData.playerName, -2.02, 1);
+      p2 = createFighterState(getCurrentDifficulty().botName, 2.02, -1);
+      p1Rig.applySkin(saveData.equippedSkin);
+      p2Rig.applySkin('blue_line');
+      refreshMenuUI();
+    }
+
+    /**
+     * ============================================================================
+     * 8. メニュー画面・ショップ・戦績モーダル制御
+     * ============================================================================
+     */
+    function refreshMenuUI() {
+      document.getElementById('display-player-name').textContent = saveData.playerName;
+      document.getElementById('display-coins').textContent = saveData.coins.toLocaleString();
+      document.getElementById('shop-modal-coins').textContent = saveData.coins.toLocaleString();
+      document.getElementById('mini-record-summary').textContent =
+        `${saveData.stats.wins}勝 ${saveData.stats.losses}敗`;
+      const currentSkin = SKINS.find(s => s.id === saveData.equippedSkin) || SKINS[0];
+      const badgeEl = document.getElementById('equipped-skin-badge');
+      if (badgeEl) badgeEl.textContent = `装備中: ${currentSkin.name}`;
+
+      const diff = getCurrentDifficulty();
+      const diffBadgeEl = document.getElementById('current-difficulty-badge');
+      if (diffBadgeEl) diffBadgeEl.textContent = `現在: ${diff.label}`;
+      const startLabelEl = document.getElementById('btn-start-match-label');
+      if (startLabelEl) startLabelEl.textContent = `プレイ (VS ${diff.botName})`;
+      document.querySelectorAll('.diff-option-btn').forEach(btn => {
+        const isSelected = btn.dataset.diff === diff.id;
+        btn.classList.toggle('border-sky-400', isSelected);
+        btn.classList.toggle('bg-sky-500/20', isSelected);
+        btn.classList.toggle('border-slate-700', !isSelected);
+        btn.classList.toggle('bg-slate-800/80', !isSelected);
+        const check = btn.querySelector('.diff-check');
+        if (check) check.classList.toggle('hidden', !isSelected);
+      });
+
+      const shopList = document.getElementById('shop-list');
+      shopList.innerHTML = '';
+
+      SKINS.forEach(skin => {
+        const owned = saveData.ownedSkins.includes(skin.id);
+        const equipped = saveData.equippedSkin === skin.id;
+
+        const card = document.createElement('div');
+        card.className = `p-2 rounded-xl border transition flex items-center justify-between gap-2 ${
+          equipped
+            ? 'bg-orange-500/20 border-orange-400'
+            : 'bg-slate-800/80 border-slate-700 hover:border-slate-500'
+        }`;
+
+        const swatch = document.createElement('div');
+        swatch.className = 'w-7 h-7 sm:w-8 sm:h-8 rounded-lg border border-white/30 shrink-0 relative overflow-hidden';
+        swatch.style.backgroundColor = skin.baseColor;
+        if (skin.stripeColor) {
+          const line = document.createElement('div');
+          line.className = 'absolute inset-x-0 top-1/2 -translate-y-1/2 h-2';
+          line.style.backgroundColor = skin.stripeColor;
+          swatch.appendChild(line);
+        }
+
+        const info = document.createElement('div');
+        info.className = 'min-w-0 flex-1';
+        info.innerHTML = `
+          <div class="text-xs font-black text-white truncate">${skin.name}</div>
+          <div class="text-[10px] text-slate-400 truncate">${skin.desc}</div>
+        `;
+
+        const btn = document.createElement('button');
+        btn.className = 'px-2.5 py-1.5 rounded-lg text-[11px] font-black shrink-0 transition';
+        if (equipped) {
+          btn.textContent = '装備中';
+          btn.className += ' bg-emerald-600/80 text-white cursor-default';
+        } else if (owned) {
+          btn.textContent = '装備する';
+          btn.className += ' bg-sky-600 hover:bg-sky-500 text-white';
+          btn.onclick = () => {
+            saveData.equippedSkin = skin.id;
+            p1Rig.applySkin(skin.id);
+            persistSaveData();
+            refreshMenuUI();
+          };
+        } else {
+          const canAfford = saveData.coins >= skin.price;
+          btn.textContent = `🪙${skin.price}`;
+          btn.className += canAfford
+            ? ' bg-amber-500 hover:bg-amber-400 text-slate-950'
+            : ' bg-slate-700 text-slate-400 opacity-70';
+          btn.onclick = () => {
+            if (saveData.coins < skin.price) {
+              showCombatPopup('left', 'コインが足りません！', 'text-rose-400', -40);
+              return;
+            }
+            saveData.coins -= skin.price;
+            saveData.ownedSkins.push(skin.id);
+            saveData.equippedSkin = skin.id;
+            p1Rig.applySkin(skin.id);
+            persistSaveData();
+            sfx.evade();
+            refreshMenuUI();
+          };
+        }
+
+        card.append(swatch, info, btn);
+        shopList.appendChild(card);
+      });
+    }
+
+    /**
+     * ============================================================================
+     * 9. タッチ・マウス・キーボード入力バインディング
+     * ============================================================================
+     */
+    function bindHoldButton(el, onDown, onUp) {
+      const start = (e) => {
+        e.preventDefault();
+        el.classList.add('pressed');
+        onDown();
+      };
+      const end = (e) => {
+        e.preventDefault();
+        el.classList.remove('pressed');
+        onUp();
+      };
+      el.addEventListener('pointerdown', start);
+      el.addEventListener('pointerup', end);
+      el.addEventListener('pointerleave', end);
+      el.addEventListener('pointercancel', end);
+    }
+
+    function bindTapButton(el, onTrigger) {
+      el.addEventListener('pointerdown', (e) => {
+        e.preventDefault();
+        el.classList.add('pressed');
+        onTrigger();
+      });
+      const release = () => el.classList.remove('pressed');
+      el.addEventListener('pointerup', release);
+      el.addEventListener('pointerleave', release);
+      el.addEventListener('pointercancel', release);
+    }
+
+    bindHoldButton(
+      document.getElementById('ctrl-move-left'),
+      () => { p1.moveLeft = true; },
+      () => { p1.moveLeft = false; }
+    );
+    bindHoldButton(
+      document.getElementById('ctrl-move-right'),
+      () => { p1.moveRight = true; },
+      () => { p1.moveRight = false; }
+    );
+    bindTapButton(
+      document.getElementById('ctrl-step-left'),
+      () => { tryStartStep(p1, p2, -1, 'left'); }
+    );
+    bindTapButton(
+      document.getElementById('ctrl-step-right'),
+      () => { tryStartStep(p1, p2, 1, 'left'); }
+    );
+    bindHoldButton(
+      document.getElementById('ctrl-guard'),
+      () => {
+        const canceled = tryFeintCancel(p1);
+        p1.holdGuard = true;
+        if (canceled) showCombatPopup('left', '↩ フェイント!', 'text-cyan-300', -28);
+      },
+      () => { p1.holdGuard = false; }
+    );
+    bindTapButton(
+      document.getElementById('ctrl-light'),
+      () => { tryStartAttack(p1, 'light'); }
+    );
+    bindTapButton(
+      document.getElementById('ctrl-heavy'),
+      () => { tryStartAttack(p1, 'heavy'); }
+    );
+
+    window.addEventListener('keydown', (e) => {
+      if (e.repeat) return;
+      const k = e.key.toLowerCase();
+      if (k === 'l' || k === 'c' || e.code === 'Space') {
+        const canceled = tryFeintCancel(p1);
+        p1.holdGuard = true;
+        if (canceled) showCombatPopup('left', '↩ フェイント!', 'text-cyan-300', -28);
+        document.getElementById('ctrl-guard').classList.add('pressed');
+      } else if (k === 'j' || k === 'z') {
+        document.getElementById('ctrl-light').classList.add('pressed');
+        tryStartAttack(p1, 'light');
+      } else if (k === 'k' || k === 'x') {
+        document.getElementById('ctrl-heavy').classList.add('pressed');
+        tryStartAttack(p1, 'heavy');
+      } else if (k === 'a' || e.code === 'ArrowLeft') {
+        p1.moveLeft = true;
+        document.getElementById('ctrl-move-left').classList.add('pressed');
+      } else if (k === 'd' || e.code === 'ArrowRight') {
+        p1.moveRight = true;
+        document.getElementById('ctrl-move-right').classList.add('pressed');
+      } else if (k === 'q') {
+        document.getElementById('ctrl-step-left').classList.add('pressed');
+        tryStartStep(p1, p2, -1, 'left');
+      } else if (k === 'e') {
+        document.getElementById('ctrl-step-right').classList.add('pressed');
+        tryStartStep(p1, p2, 1, 'left');
+      }
+    });
+
+    window.addEventListener('keyup', (e) => {
+      const k = e.key.toLowerCase();
+      if (k === 'l' || k === 'c' || e.code === 'Space') {
+        p1.holdGuard = false;
+        document.getElementById('ctrl-guard').classList.remove('pressed');
+      } else if (k === 'j' || k === 'z') {
+        document.getElementById('ctrl-light').classList.remove('pressed');
+      } else if (k === 'k' || k === 'x') {
+        document.getElementById('ctrl-heavy').classList.remove('pressed');
+      } else if (k === 'a' || e.code === 'ArrowLeft') {
+        p1.moveLeft = false;
+        document.getElementById('ctrl-move-left').classList.remove('pressed');
+      } else if (k === 'd' || e.code === 'ArrowRight') {
+        p1.moveRight = false;
+        document.getElementById('ctrl-move-right').classList.remove('pressed');
+      } else if (k === 'q') {
+        document.getElementById('ctrl-step-left').classList.remove('pressed');
+      } else if (k === 'e') {
+        document.getElementById('ctrl-step-right').classList.remove('pressed');
+      }
+    });
+
+    document.getElementById('btn-start-match').addEventListener('click', startMatch);
+    document.getElementById('btn-result-rematch').addEventListener('click', startMatch);
+    document.getElementById('btn-result-menu').addEventListener('click', returnToMenu);
+    document.getElementById('btn-quit-match').addEventListener('click', returnToMenu);
+
+    document.getElementById('btn-toggle-sound').addEventListener('click', (e) => {
+      sfx.muted = !sfx.muted;
+      e.currentTarget.textContent = sfx.muted ? '🔇' : '🔊';
+    });
+
+    const openDifficulty = () => {
+      refreshMenuUI();
+      document.getElementById('difficulty-modal').classList.remove('hidden');
+    };
+    const closeDifficulty = () => document.getElementById('difficulty-modal').classList.add('hidden');
+    document.getElementById('btn-open-difficulty').addEventListener('click', openDifficulty);
+    document.getElementById('btn-close-difficulty').addEventListener('click', closeDifficulty);
+    document.getElementById('btn-close-difficulty-bottom').addEventListener('click', closeDifficulty);
+    document.querySelectorAll('.diff-option-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        saveData.difficulty = btn.dataset.diff;
+        persistSaveData();
+        sfx.evade();
+        refreshMenuUI();
+        closeDifficulty();
+      });
+    });
+
+    const openShop = () => {
+      refreshMenuUI();
+      document.getElementById('shop-modal').classList.remove('hidden');
+    };
+    const closeShop = () => document.getElementById('shop-modal').classList.add('hidden');
+    document.getElementById('btn-open-shop').addEventListener('click', openShop);
+    document.getElementById('btn-close-shop').addEventListener('click', closeShop);
+    document.getElementById('btn-close-shop-bottom').addEventListener('click', closeShop);
+
+    document.getElementById('btn-edit-name').addEventListener('click', () => {
+      document.getElementById('input-player-name').value = saveData.playerName;
+      document.getElementById('name-modal').classList.remove('hidden');
+    });
+    document.getElementById('btn-cancel-name').addEventListener('click', () => {
+      document.getElementById('name-modal').classList.add('hidden');
+    });
+    document.getElementById('btn-save-name').addEventListener('click', () => {
+      const val = document.getElementById('input-player-name').value.trim();
+      if (val) {
+        saveData.playerName = val;
+        persistSaveData();
+        refreshMenuUI();
+      }
+      document.getElementById('name-modal').classList.add('hidden');
+    });
+
+    document.getElementById('btn-open-stats').addEventListener('click', () => {
+      const s = saveData.stats;
+      const total = s.wins + s.losses + s.draws;
+      const rate = total > 0 ? ((s.wins / total) * 100).toFixed(1) : '0.0';
+      document.getElementById('stat-total').textContent = `${total} 戦`;
+      document.getElementById('stat-wld').textContent = `${s.wins}勝 ${s.losses}敗 ${s.draws}分`;
+      document.getElementById('stat-winrate').textContent = `${rate}%`;
+      document.getElementById('stat-total-coins').textContent = `${s.totalCoinsEarned.toLocaleString()} 🪙`;
+      document.getElementById('stats-modal').classList.remove('hidden');
+    });
+    const closeStats = () => document.getElementById('stats-modal').classList.add('hidden');
+    document.getElementById('btn-close-stats').addEventListener('click', closeStats);
+    document.getElementById('btn-close-stats-bottom').addEventListener('click', closeStats);
+
+    /**
+     * ============================================================================
+     * 10. 画面サイズ適応リサイズ＆メインアニメーションループ
+     * ============================================================================
+     */
+    function handleResize() {
+      const w = window.innerWidth;
+      const h = window.innerHeight;
+      const aspect = w / h;
+      camera.aspect = aspect;
+      if (aspect < 1.0) {
+        baseCamPos.z = 9.6 / Math.max(0.56, aspect * 0.92);
+        baseCamPos.y = 3.4;
+      } else {
+        baseCamPos.z = 9.6;
+        baseCamPos.y = 3.1;
+      }
+      camera.updateProjectionMatrix();
+      renderer.setSize(w, h);
+    }
+    window.addEventListener('resize', handleResize);
+
+    let lastTime = performance.now();
+
+    function animate(now) {
+      requestAnimationFrame(animate);
+      const rawDt = Math.min(0.05, (now - lastTime) / 1000);
+      lastTime = now;
+
+      // パーティクル更新
+      for (let i = particles.length - 1; i >= 0; i--) {
+        const pt = particles[i];
+        if (pt.delay > 0) {
+          pt.delay = Math.max(0, pt.delay - rawDt);
+          if (pt.delay === 0) pt.mesh.visible = true;
+          continue;
+        }
+        pt.life -= rawDt;
+        if (pt.life <= 0) {
+          scene.remove(pt.mesh);
+          if (pt.mesh.geometry) pt.mesh.geometry.dispose();
+          if (pt.mesh.material) {
+            if (Array.isArray(pt.mesh.material)) pt.mesh.material.forEach(m => m.dispose());
+            else pt.mesh.material.dispose();
+          }
+          if (pt.mesh.children && pt.mesh.children.length) {
+            pt.mesh.children.forEach(child => {
+              if (child.geometry) child.geometry.dispose();
+              if (child.material) {
+                if (Array.isArray(child.material)) child.material.forEach(m => m.dispose());
+                else child.material.dispose();
+              }
+            });
+          }
+          particles.splice(i, 1);
+        } else if (pt.kind === 'ring') {
+          const progress = 1 - pt.life / pt.maxLife;
+          const scale = pt.baseScale + progress * 2.65;
+          pt.mesh.scale.set(scale, scale, 1);
+          pt.mesh.material.opacity = Math.max(0, 0.92 * (1 - progress));
+          pt.mesh.rotation.z += rawDt * 1.8;
+        } else if (pt.kind === 'sonic') {
+          const progress = 1 - pt.life / pt.maxLife;
+          pt.mesh.children.forEach((child, index) => {
+            child.material.opacity = Math.max(0, (index === 0 ? 0.92 : 0.52) * (1 - progress));
+          });
+        } else if (pt.kind === 'flash3d' || pt.kind === 'impactCore') {
+          const progress = 1 - pt.life / pt.maxLife;
+          const scale = pt.kind === 'flash3d' ? 0.7 + progress * 3.2 : 0.8 + progress * 2.0;
+          pt.mesh.scale.setScalar(scale);
+          pt.mesh.material.opacity = Math.max(0, 0.9 * (1 - progress));
+        } else if (pt.kind === 'impact3d') {
+          const progress = 1 - pt.life / pt.maxLife;
+          pt.mesh.position.x += pt.vx * rawDt;
+          pt.mesh.position.y += pt.vy * rawDt;
+          pt.mesh.position.z += pt.vz * rawDt;
+          pt.mesh.rotation.x += rawDt * 9;
+          pt.mesh.rotation.y += rawDt * 12;
+          pt.mesh.material.opacity = Math.max(0, 0.95 * (1 - progress));
+          pt.mesh.scale.setScalar(1 + progress * 0.45);
+        } else if (pt.kind === 'slash') {
+          pt.mesh.position.x += pt.vx * rawDt;
+          pt.mesh.position.y += pt.vy * rawDt;
+          const progress = 1 - pt.life / pt.maxLife;
+          pt.mesh.material.opacity = Math.max(0, 0.95 * (1 - progress));
+          pt.mesh.scale.setScalar(1 + progress * 0.45);
+        } else {
+          pt.vy -= 14 * rawDt;
+          pt.mesh.position.x += pt.vx * rawDt;
+          pt.mesh.position.y += pt.vy * rawDt;
+          pt.mesh.position.z += pt.vz * rawDt;
+          pt.mesh.scale.setScalar(Math.max(0.01, pt.life * 2.5));
+        }
+      }
+
+      // 2人のソーセージ使いがステージのどこにいても確実に画面内に収まるカメラ計算
+      const midX = (p1.x + p2.x) * 0.5;
+      // キャラクターの体幅＋最大伸長時のソーセージ長まで考慮した余裕マージン
+      const fighterSpan = Math.abs(p2.x - p1.x) + 7.2;
+      const aspect = window.innerWidth / Math.max(1, window.innerHeight);
+      const vFovRad = THREE.MathUtils.degToRad(camera.fov);
+      const hFovTan = Math.tan(vFovRad * 0.5) * aspect;
+      const requiredZ = (fighterSpan * 0.5) / Math.max(0.32, hFovTan);
+      const dynamicCamZ = Math.max(baseCamPos.z, requiredZ);
+      const extraZoomOut = Math.max(0, dynamicCamZ - baseCamPos.z);
+      // 拡張されたステージの端まで行ってもソーセージ使いを画面内に収める横追従
+      const targetCamX = THREE.MathUtils.clamp(midX * 0.90, -10.2, 10.2);
+      const targetZoomY = baseCamPos.y + extraZoomOut * 0.24;
+
+      if (finisherZoomTimer > 0) finisherZoomTimer = Math.max(0, finisherZoomTimer - rawDt);
+      if (cameraShakeTimer > 0) {
+        cameraShakeTimer -= rawDt;
+        camera.position.set(
+          targetCamX + (Math.random() - 0.5) * cameraShakeIntensity * 2,
+          targetZoomY + (Math.random() - 0.5) * cameraShakeIntensity * 2,
+          dynamicCamZ
+        );
+      } else {
+        camera.position.x += (targetCamX - camera.position.x) * 0.16;
+        camera.position.y += (targetZoomY - camera.position.y) * 0.16;
+        camera.position.z += (dynamicCamZ - camera.position.z) * 0.16;
+      }
+      camera.lookAt(camera.position.x * 0.92, 1.45, 0);
+
+      if (activeCutinMeshes.length > 0) {
+        camera.updateMatrixWorld();
+        const camForward = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion);
+        const camUp = new THREE.Vector3(0, 1, 0).applyQuaternion(camera.quaternion);
+        for (let i = 0; i < activeCutinMeshes.length; i++) {
+          const cm = activeCutinMeshes[i];
+          cm.position.copy(camera.position).addScaledVector(camForward, 11.0).addScaledVector(camUp, 0.25);
+          cm.quaternion.copy(camera.quaternion);
+        }
+      }
+
+      if (gameMode === 'battle') {
+        if (hitstopTimer > 0) {
+          hitstopTimer -= rawDt;
+        } else {
+          timeLeft = Math.max(0, timeLeft - rawDt);
+          updateSmartBot(rawDt);
+          updateSpatialPhysics(rawDt);
+          stepFighter(p1, p2, 'left', 'right', rawDt);
+          stepFighter(p2, p1, 'right', 'left', rawDt);
+          updateBattleHUD();
+          const cdRatio = Math.max(0, Math.min(1, p1.stepCooldownTimer / STEP_COOLDOWN));
+          const cdLeft = document.getElementById('step-cd-bar-left');
+          const cdRight = document.getElementById('step-cd-bar-right');
+          if (cdLeft) cdLeft.style.transform = `scaleY(${cdRatio})`;
+          if (cdRight) cdRight.style.transform = `scaleY(${cdRatio})`;
+          if (timeLeft <= 0) checkMatchEnd();
+        }
+      } else if (gameMode === 'menu') {
+        p1.currentAngle = 0.34 + Math.sin(now * 0.003) * 0.08;
+        p2.currentAngle = 0.34 + Math.cos(now * 0.003) * 0.08;
+      }
+
+      syncFighterVisuals(p1, p1Rig, p1ActionTag, rawDt);
+      syncFighterVisuals(p2, p2Rig, p2ActionTag, rawDt);
+
+      renderer.render(scene, camera);
+    }
+
+    window.onload = function () {
+      loadSaveData();
+      p1Rig.applySkin(saveData.equippedSkin);
+      refreshMenuUI();
+      handleResize();
+      lastTime = performance.now();
+      requestAnimationFrame(animate);
+    };
+  </script>
+</body>
+</html>
