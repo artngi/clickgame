@@ -1,0 +1,377 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>文字アート（テキストモザイク）ジェネレーター</title>
+  <style>
+    body {
+      font-family: "Helvetica Neue", Arial, "Hiragino Kaku Gothic ProN", "Hiragino Sans", Meiryo, sans-serif;
+      background-color: #f4f7f6;
+      color: #333;
+      max-width: 960px;
+      margin: 0 auto;
+      padding: 20px;
+    }
+    h1 {
+      text-align: center;
+      font-size: 1.5rem;
+      margin-bottom: 20px;
+    }
+    .controls {
+      background: #fff;
+      padding: 20px;
+      border-radius: 8px;
+      box-shadow: 0 2px 6px rgba(0,0,0,0.08);
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 16px;
+      margin-bottom: 20px;
+    }
+    .control-group {
+      display: flex;
+      flex-direction: column;
+    }
+    label {
+      font-size: 0.85rem;
+      font-weight: bold;
+      margin-bottom: 6px;
+      color: #555;
+    }
+    input[type="text"], input[type="number"], select {
+      padding: 8px 10px;
+      border: 1px solid #ccc;
+      border-radius: 4px;
+      font-size: 1rem;
+    }
+    input[type="range"] {
+      width: 100%;
+    }
+    .actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-bottom: 20px;
+      justify-content: center;
+    }
+    button {
+      padding: 10px 18px;
+      font-size: 0.95rem;
+      font-weight: bold;
+      border: none;
+      border-radius: 6px;
+      cursor: pointer;
+      transition: background-color 0.2s, transform 0.1s;
+    }
+    button:active {
+      transform: scale(0.98);
+    }
+    .btn-primary {
+      background-color: #007bff;
+      color: #fff;
+    }
+    .btn-primary:hover {
+      background-color: #0056b3;
+    }
+    .btn-secondary {
+      background-color: #28a745;
+      color: #fff;
+    }
+    .btn-secondary:hover {
+      background-color: #218838;
+    }
+    .btn-dark {
+      background-color: #343a40;
+      color: #fff;
+    }
+    .btn-dark:hover {
+      background-color: #23272b;
+    }
+    .output-wrapper {
+      background: #fff;
+      padding: 20px;
+      border-radius: 8px;
+      box-shadow: 0 2px 6px rgba(0,0,0,0.08);
+      overflow-x: auto;
+      text-align: center;
+    }
+    pre#ascii-output {
+      display: inline-block;
+      text-align: left;
+      font-family: "MS Gothic", "Osaka-Mono", "Courier New", monospace;
+      line-height: 1.05;
+      letter-spacing: 0;
+      margin: 0;
+      user-select: all;
+      white-space: pre;
+    }
+    .toast {
+      position: fixed;
+      bottom: 20px;
+      right: 20px;
+      background: #333;
+      color: #fff;
+      padding: 10px 20px;
+      border-radius: 6px;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.3s;
+    }
+    .toast.show {
+      opacity: 1;
+    }
+  </style>
+</head>
+<body>
+
+  <h1>文字アートジェネレーター</h1>
+
+  <div class="controls">
+    <div class="control-group">
+      <label for="target-text">表したい文字（メイン）</label>
+      <input type="text" id="target-text" value="愛" maxlength="10">
+    </div>
+
+    <div class="control-group">
+      <label for="fill-text">構成する文字（パーツ）</label>
+      <input type="text" id="fill-text" value="恋">
+    </div>
+
+    <div class="control-group">
+      <label for="resolution">解像度（1文字あたりの横単語数）: <span id="res-val">24</span></label>
+      <input type="range" id="resolution" min="8" max="60" value="24">
+    </div>
+
+    <div class="control-group">
+      <label for="bg-mode">背景の埋め方</label>
+      <select id="bg-mode">
+        <option value="full">全角スペース（日本語向け）</option>
+        <option value="half">半角スペース（英数字向け）</option>
+        <option value="dot">ドット（・）</option>
+      </select>
+    </div>
+
+    <div class="control-group">
+      <label for="font-size">プレビュー文字サイズ: <span id="fs-val">12</span>px</label>
+      <input type="range" id="font-size" min="6" max="24" value="12">
+    </div>
+  </div>
+
+  <div class="actions">
+    <button class="btn-primary" id="btn-copy-text">テキストをコピー</button>
+    <button class="btn-secondary" id="btn-copy-img">画像をクリップボードにコピー</button>
+    <button class="btn-dark" id="btn-download-img">画像を保存 (PNG)</button>
+  </div>
+
+  <div class="output-wrapper">
+    <pre id="ascii-output"></pre>
+  </div>
+
+  <div class="toast" id="toast">コピーしました！</div>
+
+  <script>
+    const targetInput = document.getElementById('target-text');
+    const fillInput = document.getElementById('fill-text');
+    const resInput = document.getElementById('resolution');
+    const resVal = document.getElementById('res-val');
+    const bgMode = document.getElementById('bg-mode');
+    const fontSizeInput = document.getElementById('font-size');
+    const fsVal = document.getElementById('fs-val');
+    const outputEl = document.getElementById('ascii-output');
+    const toastEl = document.getElementById('toast');
+
+    // トースト通知
+    function showToast(msg) {
+      toastEl.textContent = msg;
+      toastEl.classList.add('show');
+      setTimeout(() => toastEl.classList.remove('show'), 2200);
+    }
+
+    // 文字列の幅を半角=1、全角=2の単位で計算（サロゲートペア対応）
+    function getVisualUnits(str) {
+      let units = 0;
+      for (const ch of str) {
+        const code = ch.codePointAt(0);
+        // 半角英数字・記号・半角カナを1、それ以外を2としてカウント
+        if ((code >= 0x0020 && code <= 0x007E) || (code >= 0xFF61 && code <= 0xFF9F)) {
+          units += 1;
+        } else {
+          units += 2;
+        }
+      }
+      return Math.max(1, units);
+    }
+
+    // メインの生成処理
+    function generateArt() {
+      const targetText = targetInput.value || ' ';
+      const fillWord = fillInput.value || '■';
+      const wordsPerChar = parseInt(resInput.value, 10);
+      resVal.textContent = wordsPerChar;
+
+      // 構成する文字列を「1単語」としたときの、1単語あたりの表示幅（半角単位）
+      const wordUnits = getVisualUnits(fillWord);
+
+      // 背景1マス分の文字列を構成単語とまったく同じ幅（半角単位）で生成
+      let bgUnitStr = '　';
+      if (bgMode.value === 'full') {
+        const fullCount = Math.floor(wordUnits / 2);
+        const halfCount = wordUnits % 2;
+        bgUnitStr = '　'.repeat(fullCount) + ' '.repeat(halfCount);
+      } else if (bgMode.value === 'half') {
+        bgUnitStr = ' '.repeat(wordUnits);
+      } else if (bgMode.value === 'dot') {
+        const dotCount = Math.floor(wordUnits / 2);
+        const halfCount = wordUnits % 2;
+        bgUnitStr = '・'.repeat(dotCount) + ' '.repeat(halfCount);
+      }
+
+      // 表したい文字の文字数に応じて全体の横単語数（cols）を決定
+      const targetCharCount = Math.max(1, Array.from(targetText).length);
+      const cols = wordsPerChar * targetCharCount;
+
+      // 実際の等幅フォント描画での「1単語の横幅」と「1行の高さ」の比率を正確に計測
+      const measureCanvas = document.createElement('canvas');
+      const measureCtx = measureCanvas.getContext('2d');
+      const testFontSize = 20;
+      measureCtx.font = `${testFontSize}px "MS Gothic", "Osaka-Mono", "Courier New", monospace`;
+      const actualWordWidth = measureCtx.measureText(fillWord).width;
+      const actualLineHeight = testFontSize * 1.05; // pre#ascii-output の line-height: 1.05 に合わせる
+
+      // 1単語あたりの横幅が縦幅（行の高さ）の何倍あるか（例：全角3文字なら約3倍）
+      const cellAspectRatio = actualWordWidth / actualLineHeight;
+
+      // オフスクリーンCanvasでメイン文字を描画し、ピクセルデータを取得
+      const canvas = document.createElement('canvas');
+      const ctx = canvas.getContext('2d');
+
+      const sampleFontSize = 100;
+      ctx.font = `bold ${sampleFontSize}px "Hiragino Kaku Gothic ProN", "Meiryo", sans-serif`;
+      const metrics = ctx.measureText(targetText);
+      const textWidth = Math.max(metrics.width, sampleFontSize * 0.5);
+      const textHeight = sampleFontSize * 1.2;
+
+      // 単語が横長になった分（cellAspectRatio）だけ縦の行数を増やして縦横比を釣り合わせる
+      const rows = Math.max(5, Math.round(cols * (textHeight / textWidth) * cellAspectRatio));
+
+      canvas.width = cols;
+      canvas.height = rows;
+
+      // 背景白、文字黒で描画
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, cols, rows);
+
+      ctx.fillStyle = '#000000';
+      ctx.textBaseline = 'middle';
+      ctx.textAlign = 'center';
+
+      // 横幅にぴったり収まるフォントサイズを計算
+      const fitFontSize = (cols / textWidth) * sampleFontSize * 0.92;
+      ctx.font = `bold ${fitFontSize}px "Hiragino Kaku Gothic ProN", "Meiryo", sans-serif`;
+      ctx.fillText(targetText, cols / 2, rows / 2 + fitFontSize * 0.05);
+
+      const imgData = ctx.getImageData(0, 0, cols, rows).data;
+
+      let resultLines = [];
+
+      for (let y = 0; y < rows; y++) {
+        let line = '';
+        for (let x = 0; x < cols; x++) {
+          const idx = (y * cols + x) * 4;
+          const r = imgData[idx];
+          // 輝度が一定以下なら文字部分と判定し、1マスに「構成する文字（1単語）」を丸ごと配置
+          if (r < 160) {
+            line += fillWord;
+          } else {
+            line += bgUnitStr;
+          }
+        }
+        resultLines.push(line);
+      }
+
+      outputEl.textContent = resultLines.join('\n');
+      outputEl.style.fontSize = fontSizeInput.value + 'px';
+      fsVal.textContent = fontSizeInput.value;
+    }
+
+    // テキストアートを画像(Canvas)に変換するヘルパー
+    function renderArtToCanvas() {
+      const lines = outputEl.textContent.split('\n');
+      const fontSize = Math.max(16, parseInt(fontSizeInput.value, 10) * 2); // 高画質出力用
+      const lineHeight = fontSize * 1.05;
+
+      const canvas = document.createElement('canvas');
+      const ctx = canvas.getContext('2d');
+      const fontFamily = '"MS Gothic", "Osaka-Mono", "Courier New", monospace';
+      ctx.font = `${fontSize}px ${fontFamily}`;
+
+      let maxWidth = 0;
+      lines.forEach(line => {
+        const w = ctx.measureText(line).width;
+        if (w > maxWidth) maxWidth = w;
+      });
+
+      const padding = 30;
+      canvas.width = Math.ceil(maxWidth + padding * 2);
+      canvas.height = Math.ceil(lines.length * lineHeight + padding * 2);
+
+      // 背景塗りつぶし
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+      // テキスト描画
+      ctx.fillStyle = '#111111';
+      ctx.font = `${fontSize}px ${fontFamily}`;
+      ctx.textBaseline = 'top';
+
+      lines.forEach((line, i) => {
+        ctx.fillText(line, padding, padding + i * lineHeight);
+      });
+
+      return canvas;
+    }
+
+    // テキストコピー
+    document.getElementById('btn-copy-text').addEventListener('click', async () => {
+      try {
+        await navigator.clipboard.writeText(outputEl.textContent);
+        showToast('テキストをコピーしました！');
+      } catch (err) {
+        showToast('コピーに失敗しました');
+      }
+    });
+
+    // 画像をクリップボードにコピー
+    document.getElementById('btn-copy-img').addEventListener('click', () => {
+      const canvas = renderArtToCanvas();
+      canvas.toBlob(async (blob) => {
+        try {
+          const item = new ClipboardItem({ 'image/png': blob });
+          await navigator.clipboard.write([item]);
+          showToast('画像をクリップボードにコピーしました！');
+        } catch (err) {
+          showToast('画像のコピーに対応していないブラウザです。「画像を保存」をお試しください。');
+        }
+      }, 'image/png');
+    });
+
+    // 画像ダウンロード
+    document.getElementById('btn-download-img').addEventListener('click', () => {
+      const canvas = renderArtToCanvas();
+      const link = document.createElement('a');
+      link.download = `text-art_${targetInput.value || 'output'}.png`;
+      link.href = canvas.toDataURL('image/png');
+      link.click();
+      showToast('画像を保存しました！');
+    });
+
+    // イベントリスナー登録
+    [targetInput, fillInput, resInput, bgMode, fontSizeInput].forEach(el => {
+      el.addEventListener('input', generateArt);
+    });
+
+    // 初期描画
+    generateArt();
+  </script>
+</body>
+</html>
