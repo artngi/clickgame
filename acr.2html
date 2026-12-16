@@ -1,0 +1,1421 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<title>SKYLINE SWINGER 3D - ワイヤーアクロバット</title>
+<style>
+  * {
+    box-sizing: border-box;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
+    touch-action: none;
+  }
+  html, body {
+    margin: 0;
+    padding: 0;
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    background-color: #0b132b;
+    font-family: 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+  }
+  #game-canvas {
+    position: fixed;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    display: block;
+    z-index: 1;
+  }
+  /* スピード線エフェクト用オーバーレイ */
+  #speed-lines {
+    position: fixed;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+    z-index: 2;
+    opacity: 0;
+    transition: opacity 0.1s ease-out;
+  }
+  /* 画面中央レティクル（照準） */
+  #reticle {
+    position: fixed;
+    top: 50%;
+    left: 50%;
+    width: 24px;
+    height: 24px;
+    transform: translate(-50%, -50%);
+    pointer-events: none;
+    z-index: 3;
+    border: 2px solid rgba(255, 255, 255, 0.4);
+    border-radius: 50%;
+    transition: all 0.15s ease;
+  }
+  #reticle::after {
+    content: '';
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: 4px;
+    height: 4px;
+    background: rgba(255, 255, 255, 0.8);
+    border-radius: 50%;
+    transform: translate(-50%, -50%);
+  }
+  #reticle.ready {
+    width: 36px;
+    height: 36px;
+    border-color: #00f5d4;
+    box-shadow: 0 0 12px #00f5d4, inset 0 0 8px #00f5d4;
+  }
+  #reticle.hooked {
+    width: 18px;
+    height: 18px;
+    border-color: #ff2a85;
+    box-shadow: 0 0 12px #ff2a85;
+  }
+  /* HUD（速度・距離・ワイヤー長・視点切替） */
+  #hud {
+    position: fixed;
+    top: 12px;
+    left: 16px;
+    right: 16px;
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    pointer-events: none;
+    z-index: 5;
+    color: #fff;
+    text-shadow: 0 2px 4px rgba(0,0,0,0.8);
+  }
+  .hud-stats {
+    display: flex;
+    gap: 18px;
+    background: rgba(11, 19, 43, 0.65);
+    padding: 8px 16px;
+    border-radius: 12px;
+    border: 1px solid rgba(255, 255, 255, 0.15);
+    backdrop-filter: blur(4px);
+  }
+  .stat-box {
+    display: flex;
+    flex-direction: column;
+  }
+  .stat-label {
+    font-size: 10px;
+    color: #90e0ef;
+    letter-spacing: 1px;
+    text-transform: uppercase;
+  }
+  .stat-val {
+    font-size: 18px;
+    font-weight: 800;
+    font-variant-numeric: tabular-nums;
+  }
+  #btn-camera {
+    pointer-events: auto;
+    background: rgba(11, 19, 43, 0.75);
+    color: #fff;
+    border: 1px solid rgba(255, 255, 255, 0.35);
+    padding: 10px 16px;
+    border-radius: 10px;
+    font-size: 13px;
+    font-weight: bold;
+    cursor: pointer;
+    backdrop-filter: blur(4px);
+  }
+  #btn-camera:active {
+    background: rgba(0, 245, 212, 0.3);
+    border-color: #00f5d4;
+  }
+
+  /* 固定式バーチャルパッド（左下完全固定） */
+  #joystick-base {
+    position: fixed;
+    left: 36px;
+    bottom: 36px;
+    width: 130px;
+    height: 130px;
+    border-radius: 50%;
+    background: rgba(255, 255, 255, 0.1);
+    border: 2px solid rgba(255, 255, 255, 0.3);
+    z-index: 10;
+    backdrop-filter: blur(2px);
+  }
+  #joystick-stick {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: 52px;
+    height: 52px;
+    margin-top: -26px;
+    margin-left: -26px;
+    border-radius: 50%;
+    background: radial-gradient(circle at 35% 35%, #ffffff, #90e0ef);
+    box-shadow: 0 4px 10px rgba(0,0,0,0.5);
+    pointer-events: none;
+  }
+
+  /* 右側アクションボタン群 */
+  #action-buttons {
+    position: fixed;
+    right: 28px;
+    bottom: 28px;
+    width: 230px;
+    height: 180px;
+    z-index: 10;
+    pointer-events: none;
+  }
+  .action-btn {
+    position: absolute;
+    border-radius: 50%;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    color: #fff;
+    font-weight: 800;
+    font-size: 12px;
+    text-align: center;
+    border: 2px solid rgba(255, 255, 255, 0.4);
+    background: rgba(15, 25, 50, 0.65);
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.45);
+    backdrop-filter: blur(4px);
+    pointer-events: auto;
+    transition: transform 0.06s, background 0.1s, border-color 0.1s;
+  }
+  .action-btn.active {
+    transform: scale(0.92);
+  }
+  /* ジャンプボタン（右下メイン） */
+  #btn-jump {
+    right: 0;
+    bottom: 0;
+    width: 78px;
+    height: 78px;
+    border-color: #4cc9f0;
+    font-size: 14px;
+  }
+  #btn-jump.active {
+    background: rgba(76, 201, 240, 0.5);
+  }
+  /* グラップル準備/切断ボタン（左下側） */
+  #btn-grapple-ready {
+    right: 92px;
+    bottom: 8px;
+    width: 74px;
+    height: 74px;
+    border-color: #00f5d4;
+  }
+  #btn-grapple-ready.state-ready {
+    background: rgba(0, 245, 212, 0.45);
+    box-shadow: 0 0 15px rgba(0, 245, 212, 0.7);
+  }
+  #btn-grapple-ready.state-hooked {
+    border-color: #ff2a85;
+    background: rgba(255, 42, 133, 0.45);
+    box-shadow: 0 0 15px rgba(255, 42, 133, 0.7);
+  }
+  /* グラップル引き寄せボタン（右上） */
+  #btn-reel-in {
+    right: 6px;
+    bottom: 92px;
+    width: 68px;
+    height: 68px;
+    border-color: #fee440;
+  }
+  #btn-reel-in.active {
+    background: rgba(254, 228, 64, 0.5);
+  }
+  /* グラップル伸ばしボタン（左上） */
+  #btn-reel-out {
+    right: 88px;
+    bottom: 96px;
+    width: 64px;
+    height: 64px;
+    border-color: #f15bb5;
+  }
+  #btn-reel-out.active {
+    background: rgba(241, 91, 181, 0.5);
+  }
+
+  /* ステータス通知トースト */
+  #status-banner {
+    position: fixed;
+    top: 64px;
+    left: 50%;
+    transform: translateX(-50%);
+    background: rgba(0, 245, 212, 0.2);
+    border: 1px solid #00f5d4;
+    color: #fff;
+    padding: 5px 16px;
+    border-radius: 20px;
+    font-size: 12px;
+    font-weight: bold;
+    letter-spacing: 0.5px;
+    pointer-events: none;
+    z-index: 6;
+    opacity: 0;
+    transition: opacity 0.2s;
+  }
+
+  /* スタートオーバーレイ＆横画面推奨警告 */
+  #start-overlay {
+    position: fixed;
+    inset: 0;
+    background: rgba(8, 14, 32, 0.9);
+    z-index: 100;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    color: #fff;
+    text-align: center;
+    padding: 20px;
+  }
+  #start-overlay h1 {
+    font-size: 28px;
+    margin: 0 0 10px 0;
+    background: linear-gradient(90deg, #00f5d4, #4cc9f0, #f15bb5);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+  }
+  #start-overlay p {
+    font-size: 13px;
+    color: #cbd5e1;
+    max-width: 540px;
+    line-height: 1.6;
+    margin-bottom: 22px;
+  }
+  #btn-start {
+    padding: 14px 36px;
+    font-size: 18px;
+    font-weight: bold;
+    color: #0b132b;
+    background: #00f5d4;
+    border: none;
+    border-radius: 30px;
+    box-shadow: 0 0 20px rgba(0, 245, 212, 0.6);
+    cursor: pointer;
+  }
+  #portrait-warning {
+    display: none;
+    position: fixed;
+    inset: 0;
+    background: #0b132b;
+    color: #fff;
+    z-index: 200;
+    justify-content: center;
+    align-items: center;
+    flex-direction: column;
+    text-align: center;
+    padding: 20px;
+  }
+  @media (orientation: portrait) {
+    #portrait-warning {
+      display: flex;
+    }
+  }
+</style>
+</head>
+<body>
+
+<div id="portrait-warning">
+  <h2>📱 端末を横向き（ランドスケープ）にしてください</h2>
+  <p>このゲームは横画面専用です。</p>
+</div>
+
+<div id="start-overlay">
+  <h1>SKYLINE SWINGER 3D</h1>
+  <p>
+    <strong>【操作ガイド】</strong><br>
+    ・<strong>左下スティック：</strong> 移動 ／ 空中での軌道微調整<br>
+    ・<strong>画面右側スワイプ：</strong> 視点移動（カメラ回転）<br>
+    ・<strong>【グラップル準備】→ 狙う場所をダブルタップ：</strong> ワイヤー射出＆振り子スイング！<br>
+    ・<strong>【引き寄せ】/【伸ばし】長押し：</strong> ワイヤー長を高速巻き取り・延長<br>
+    ・<strong>再度【グラップル準備(切断)】または【ジャンプ】：</strong> ワイヤー解除・大跳躍
+  </p>
+  <button id="btn-start">TAP TO PLAY</button>
+</div>
+
+<canvas id="game-canvas"></canvas>
+<canvas id="speed-lines"></canvas>
+<div id="reticle"></div>
+<div id="status-banner">READY: 狙いたいビルや電柱をダブルタップ！</div>
+
+<div id="hud">
+  <div class="hud-stats">
+    <div class="stat-box">
+      <span class="stat-label">SPEED</span>
+      <span class="stat-val" id="hud-speed">0 km/h</span>
+    </div>
+    <div class="stat-box">
+      <span class="stat-label">DISTANCE</span>
+      <span class="stat-val" id="hud-dist">0 m</span>
+    </div>
+    <div class="stat-box">
+      <span class="stat-label">WIRE</span>
+      <span class="stat-val" id="hud-wire">-- m</span>
+    </div>
+  </div>
+  <button id="btn-camera">視点切替: TPS</button>
+</div>
+
+<!-- 左下：位置完全固定バーチャルパッド -->
+<div id="joystick-base">
+  <div id="joystick-stick"></div>
+</div>
+
+<!-- 右下：独立マルチタッチ対応アクションボタン群 -->
+<div id="action-buttons">
+  <div id="btn-reel-out" class="action-btn">伸ばす<br><span style="font-size:9px;opacity:0.8">EXTEND</span></div>
+  <div id="btn-reel-in" class="action-btn">引き寄せ<br><span style="font-size:9px;opacity:0.8">REEL IN</span></div>
+  <div id="btn-grapple-ready" class="action-btn">グラップル<br>準備</div>
+  <div id="btn-jump" class="action-btn">JUMP</div>
+</div>
+
+<!-- Three.js & Cannon-es (ES Modules via CDN) -->
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+    "cannon-es": "https://unpkg.com/cannon-es@0.20.0/dist/cannon-es.js"
+  }
+}
+</script>
+
+<script type="module">
+import * as THREE from 'three';
+import * as CANNON from 'cannon-es';
+
+// ==========================================
+// 1. Web Audio API による風切り音＆SEシンセサイザー
+// ==========================================
+class SoundEngine {
+  constructor() {
+    this.ctx = null;
+    this.windGain = null;
+    this.windFilter = null;
+    this.initialized = false;
+  }
+
+  init() {
+    if (this.initialized) return;
+    const AudioContext = window.AudioContext || window.webkitAudioContext;
+    this.ctx = new AudioContext();
+
+    // ピンクノイズ風の風切り音バッファ生成
+    const bufferSize = this.ctx.sampleRate * 2;
+    const buffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate);
+    const data = buffer.getChannelData(0);
+    let b0 = 0, b1 = 0, b2 = 0;
+    for (let i = 0; i < bufferSize; i++) {
+      const white = Math.random() * 2 - 1;
+      b0 = 0.99765 * b0 + white * 0.0990460;
+      b1 = 0.96300 * b1 + white * 0.2965164;
+      b2 = 0.57000 * b2 + white * 1.0526913;
+      data[i] = (b0 + b1 + b2 + white * 0.1848) * 0.15;
+    }
+
+    const noise = this.ctx.createBufferSource();
+    noise.buffer = buffer;
+    noise.loop = true;
+
+    this.windFilter = this.ctx.createBiquadFilter();
+    this.windFilter.type = 'bandpass';
+    this.windFilter.frequency.value = 300;
+    this.windFilter.Q.value = 1.8;
+
+    this.windGain = this.ctx.createGain();
+    this.windGain.gain.value = 0.0;
+
+    noise.connect(this.windFilter);
+    this.windFilter.connect(this.windGain);
+    this.windGain.connect(this.ctx.destination);
+    noise.start();
+
+    this.initialized = true;
+  }
+
+  updateWind(speed) {
+    if (!this.initialized) return;
+    // 速度15m/s以上で風切り音が立ち上がる
+    const normalized = Math.max(0, Math.min(1, (speed - 12) / 55));
+    const targetGain = normalized * normalized * 0.45;
+    const targetFreq = 250 + normalized * 1400;
+    this.windGain.gain.setTargetAtTime(targetGain, this.ctx.currentTime, 0.08);
+    this.windFilter.frequency.setTargetAtTime(targetFreq, this.ctx.currentTime, 0.08);
+  }
+
+  playGrappleShoot() {
+    if (!this.initialized) return;
+    const now = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const gain = this.ctx.createGain();
+    osc.type = 'sawtooth';
+    osc.frequency.setValueAtTime(950, now);
+    osc.frequency.exponentialRampToValueAtTime(220, now + 0.16);
+    gain.gain.setValueAtTime(0.25, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.18);
+    osc.connect(gain);
+    gain.connect(this.ctx.destination);
+    osc.start(now);
+    osc.stop(now + 0.19);
+  }
+
+  playJump() {
+    if (!this.initialized) return;
+    const now = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const gain = this.ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(180, now);
+    osc.frequency.exponentialRampToValueAtTime(480, now + 0.14);
+    gain.gain.setValueAtTime(0.2, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.15);
+    osc.connect(gain);
+    gain.connect(this.ctx.destination);
+    osc.start(now);
+    osc.stop(now + 0.16);
+  }
+
+  playDetach() {
+    if (!this.initialized) return;
+    const now = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const gain = this.ctx.createGain();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(420, now);
+    osc.frequency.exponentialRampToValueAtTime(140, now + 0.1);
+    gain.gain.setValueAtTime(0.18, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.11);
+    osc.connect(gain);
+    gain.connect(this.ctx.destination);
+    osc.start(now);
+    osc.stop(now + 0.12);
+  }
+}
+
+const sound = new SoundEngine();
+
+// ==========================================
+// 2. Three.js シーン & Cannon-es 物理ワールド初期化
+// ==========================================
+const canvas = document.getElementById('game-canvas');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x162447);
+scene.fog = new THREE.FogExp2(0x162447, 0.0024);
+
+const BASE_FOV = 68;
+const camera = new THREE.PerspectiveCamera(BASE_FOV, window.innerWidth / window.innerHeight, 0.2, 650);
+
+// ライティング（爽やかな夕暮れ〜ネオンシティ風のコントラスト）
+const hemiLight = new THREE.HemisphereLight(0xa8dadc, 0x1d3557, 1.1);
+scene.add(hemiLight);
+
+const dirLight = new THREE.DirectionalLight(0xfff1e6, 1.5);
+dirLight.position.set(80, 160, 60);
+dirLight.castShadow = true;
+dirLight.shadow.camera.left = -120;
+dirLight.shadow.camera.right = 120;
+dirLight.shadow.camera.top = 120;
+dirLight.shadow.camera.bottom = -120;
+dirLight.shadow.camera.far = 400;
+dirLight.shadow.mapSize.set(1024, 1024);
+scene.add(dirLight);
+
+// 物理ワールド
+const world = new CANNON.World();
+world.gravity.set(0, -28, 0); // スイングの爽快感を高めるため重力はやや強めに設定
+world.broadphase = new CANNON.SAPBroadphase(world);
+
+const defaultMat = new CANNON.Material('default');
+const playerMat = new CANNON.Material('player');
+const contactMat = new CANNON.ContactMaterial(defaultMat, playerMat, {
+  friction: 0.15,
+  restitution: 0.05
+});
+world.addContactMaterial(contactMat);
+
+// ==========================================
+// 3. プレイヤー物理ボディ＆3Dモデル（TPS用）
+// ==========================================
+const PLAYER_RADIUS = 0.8;
+const playerBody = new CANNON.Body({
+  mass: 70,
+  material: playerMat,
+  shape: new CANNON.Sphere(PLAYER_RADIUS),
+  position: new CANNON.Vec3(0, 28, 0),
+  linearDamping: 0.04, // 空気抵抗（慣性を活かすため低め）
+  fixedRotation: true
+});
+world.addBody(playerBody);
+
+// TPS視点用プレイヤーキャラクターメッシュ
+const playerGroup = new THREE.Group();
+const bodyMesh = new THREE.Mesh(
+  new THREE.CapsuleGeometry(0.45, 0.85, 8, 16),
+  new THREE.MeshStandardMaterial({ color: 0x00f5d4, roughness: 0.3, metalness: 0.2 })
+);
+bodyMesh.castShadow = true;
+playerGroup.add(bodyMesh);
+
+const scarfMesh = new THREE.Mesh(
+  new THREE.BoxGeometry(0.5, 0.18, 0.9),
+  new THREE.MeshStandardMaterial({ color: 0xff2a85, emissive: 0x550022 })
+);
+scarfMesh.position.set(0, 0.35, 0.35);
+playerGroup.add(scarfMesh);
+scene.add(playerGroup);
+
+// ==========================================
+// 4. エンドレス街並みチャンク自動生成システム
+// ==========================================
+const CHUNK_LENGTH = 140;
+const ROAD_WIDTH = 220;
+const chunks = new Map(); // chunkIndex -> { meshes: [], bodies: [] }
+const grappleTargets = []; // レイキャスト対象のメッシュ配列
+
+// テクスチャプロシージャル生成（ビルの窓模様）
+function createBuildingTexture(baseColor, winColor) {
+  const c = document.createElement('canvas');
+  c.width = 128;
+  c.height = 256;
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = baseColor;
+  ctx.fillRect(0, 0, 128, 256);
+  ctx.fillStyle = winColor;
+  for (let y = 12; y < 244; y += 20) {
+    for (let x = 12; x < 116; x += 22) {
+      if (Math.random() > 0.25) {
+        ctx.fillRect(x, y, 12, 11);
+      }
+    }
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  return tex;
+}
+
+const skyscraperTex = createBuildingTexture('#1e293b', '#fef08a');
+const midBuildingTex = createBuildingTexture('#334155', '#7dd3fc');
+const houseTex = createBuildingTexture('#475569', '#fed7aa');
+
+const groundMat = new THREE.MeshStandardMaterial({ color: 0x111827, roughness: 0.9 });
+const poleMat = new THREE.MeshStandardMaterial({ color: 0x64748b, metalness: 0.6, roughness: 0.4 });
+const wireLineMat = new THREE.LineBasicMaterial({ color: 0x0f172a });
+
+// 決定論的擬似乱数
+function seededRandom(seed) {
+  const x = Math.sin(seed * 9301 + 49297) * 233280;
+  return x - Math.floor(x);
+}
+
+function createBoxEntity(chunkObj, x, y, z, w, h, d, material, isGrappleable = true) {
+  const geo = new THREE.BoxGeometry(w, h, d);
+  const mesh = new THREE.Mesh(geo, material);
+  mesh.position.set(x, y, z);
+  mesh.castShadow = true;
+  mesh.receiveShadow = true;
+  scene.add(mesh);
+  chunkObj.meshes.push(mesh);
+
+  if (isGrappleable) {
+    grappleTargets.push(mesh);
+  }
+
+  const body = new CANNON.Body({
+    mass: 0,
+    material: defaultMat,
+    shape: new CANNON.Box(new CANNON.Vec3(w / 2, h / 2, d / 2)),
+    position: new CANNON.Vec3(x, y, z)
+  });
+  world.addBody(body);
+  chunkObj.bodies.push(body);
+
+  return mesh;
+}
+
+function generateChunk(index) {
+  if (chunks.has(index)) return;
+  const chunkObj = { meshes: [], bodies: [], targets: [] };
+  const zStart = -index * CHUNK_LENGTH;
+  const zCenter = zStart - CHUNK_LENGTH / 2;
+
+  // 地面プレート
+  createBoxEntity(chunkObj, 0, -1, zCenter, ROAD_WIDTH, 2, CHUNK_LENGTH, groundMat, true);
+
+  // スタートチャンク（index === 0）には安全に飛び出せる高台を設置
+  if (index === 0) {
+    const startMat = new THREE.MeshStandardMaterial({ map: skyscraperTex });
+    createBoxEntity(chunkObj, 0, 12, 0, 16, 24, 16, startMat, true);
+  }
+
+  // エリアタイプ決定（0: 超高層ビル群, 1: 住宅街＆広場ミックス, 2: ツインタワー＆キャニオン）
+  const pattern = Math.abs(index) % 3;
+
+  // 左右および中央レーンに立体オブジェクト配置
+  const lanes = [-55, -26, 0, 26, 55];
+  lanes.forEach((laneX, lIdx) => {
+    const subCount = 3;
+    for (let s = 0; s < subCount; s++) {
+      const seed = index * 100 + lIdx * 10 + s;
+      const r1 = seededRandom(seed);
+      const r2 = seededRandom(seed + 1);
+      const r3 = seededRandom(seed + 2);
+
+      // スタート地点直上は空ける
+      const zPos = zStart - (s + 0.5) * (CHUNK_LENGTH / subCount) + (r1 - 0.5) * 12;
+      if (index === 0 && Math.abs(laneX) < 15 && zPos > -25) continue;
+
+      // 開けた広場スペースを適度に作る
+      if (pattern === 1 && laneX === 0 && r1 < 0.7) continue;
+      if (laneX === 0 && r1 < 0.45) continue; // 中央通路はスイング空間を広く確保
+
+      const xPos = laneX + (r2 - 0.5) * 8;
+
+      if (pattern === 0 || (pattern === 2 && Math.abs(laneX) >= 26)) {
+        // 超高層ビル
+        const w = 13 + r1 * 8;
+        const d = 13 + r2 * 8;
+        const h = 38 + r3 * 55;
+        const mat = new THREE.MeshStandardMaterial({ map: skyscraperTex.clone() });
+        mat.map.needsUpdate = true;
+        mat.map.repeat.set(1, Math.floor(h / 18));
+        const m = createBoxEntity(chunkObj, xPos, h / 2, zPos, w, h, d, mat, true);
+        chunkObj.targets.push(m);
+      } else if (r3 > 0.45) {
+        // 中層ビル
+        const w = 12 + r1 * 6;
+        const d = 12 + r2 * 6;
+        const h = 18 + r3 * 22;
+        const mat = new THREE.MeshStandardMaterial({ map: midBuildingTex });
+        const m = createBoxEntity(chunkObj, xPos, h / 2, zPos, w, h, d, mat, true);
+        chunkObj.targets.push(m);
+      } else {
+        // 低層民家
+        const w = 9 + r1 * 4;
+        const d = 9 + r2 * 4;
+        const h = 6 + r3 * 5;
+        const mat = new THREE.MeshStandardMaterial({ map: houseTex });
+        const m = createBoxEntity(chunkObj, xPos, h / 2, zPos, w, h, d, mat, true);
+        chunkObj.targets.push(m);
+      }
+    }
+  });
+
+  // 電柱と電線（スイングの支点として超重要）
+  const poleXPositions = [-14, 14];
+  poleXPositions.forEach((px, pIdx) => {
+    let prevTop = null;
+    for (let i = 0; i < 4; i++) {
+      const pz = zStart - i * (CHUNK_LENGTH / 4) - 15;
+      const poleH = 16;
+      // 支柱（当たり判定とグラップル対象を兼ねる）
+      const poleMesh = createBoxEntity(chunkObj, px, poleH / 2, pz, 0.7, poleH, 0.7, poleMat, true);
+      chunkObj.targets.push(poleMesh);
+
+      // 腕木（クロスアーム）
+      const armMesh = createBoxEntity(chunkObj, px, poleH - 1.2, pz, 2.6, 0.3, 0.3, poleMat, true);
+      chunkObj.targets.push(armMesh);
+
+      const topPos = new THREE.Vector3(px, poleH - 0.5, pz);
+      if (prevTop) {
+        // たるみのある電線表現
+        const curve = new THREE.QuadraticBezierCurve3(
+          prevTop,
+          new THREE.Vector3((prevTop.x + topPos.x) / 2, poleH - 2.3, (prevTop.z + topPos.z) / 2),
+          topPos
+        );
+        const pts = curve.getPoints(10);
+        const lineGeo = new THREE.BufferGeometry().setFromPoints(pts);
+        const line = new THREE.Line(lineGeo, wireLineMat);
+        scene.add(line);
+        chunkObj.meshes.push(line);
+      }
+      prevTop = topPos;
+    }
+  });
+
+  chunks.set(index, chunkObj);
+}
+
+function removeChunk(index) {
+  const chunkObj = chunks.get(index);
+  if (!chunkObj) return;
+  chunkObj.meshes.forEach(m => {
+    scene.remove(m);
+    if (m.geometry) m.geometry.dispose();
+  });
+  chunkObj.bodies.forEach(b => world.removeBody(b));
+  chunkObj.targets.forEach(t => {
+    const idx = grappleTargets.indexOf(t);
+    if (idx !== -1) grappleTargets.splice(idx, 1);
+  });
+  chunks.delete(index);
+}
+
+// 初期チャンク生成
+for (let i = -1; i <= 3; i++) {
+  generateChunk(i);
+}
+
+// ==========================================
+// 5. グラップル（ワイヤー）ステート管理と振り子物理
+// ==========================================
+const GRAPPLE_STATE = {
+  IDLE: 'IDLE',       // 未装填
+  READY: 'READY',     // 装填済み（発射待機）
+  HOOKED: 'HOOKED'    // ワイヤー固定中（スイング中）
+};
+
+let grappleState = GRAPPLE_STATE.IDLE;
+let anchorPoint = new CANNON.Vec3();
+let maxWireLength = 0;
+const MAX_GRAPPLE_RANGE = 160;
+
+// ワイヤーの3Dビジュアル（太さのあるチューブ＋アンカーマーカー）
+const wireGeo = new THREE.CylinderGeometry(0.08, 0.08, 1, 6);
+wireGeo.translate(0, 0.5, 0);
+wireGeo.rotateX(Math.PI / 2);
+const wireMat = new THREE.MeshBasicMaterial({ color: 0x00f5d4 });
+const wireMesh = new THREE.Mesh(wireGeo, wireMat);
+wireMesh.visible = false;
+scene.add(wireMesh);
+
+const anchorSphere = new THREE.Mesh(
+  new THREE.SphereGeometry(0.55, 12, 12),
+  new THREE.MeshBasicMaterial({ color: 0xff2a85 })
+);
+anchorSphere.visible = false;
+scene.add(anchorSphere);
+
+// UI要素参照
+const reticleEl = document.getElementById('reticle');
+const btnGrappleReady = document.getElementById('btn-grapple-ready');
+const statusBanner = document.getElementById('status-banner');
+const hudWire = document.getElementById('hud-wire');
+
+function setGrappleState(newState) {
+  grappleState = newState;
+  reticleEl.className = '';
+  btnGrappleReady.classList.remove('state-ready', 'state-hooked');
+
+  if (newState === GRAPPLE_STATE.IDLE) {
+    wireMesh.visible = false;
+    anchorSphere.visible = false;
+    btnGrappleReady.innerHTML = 'グラップル<br>準備';
+    statusBanner.style.opacity = '0';
+    hudWire.textContent = '-- m';
+  } else if (newState === GRAPPLE_STATE.READY) {
+    wireMesh.visible = false;
+    anchorSphere.visible = false;
+    reticleEl.classList.add('ready');
+    btnGrappleReady.classList.add('state-ready');
+    btnGrappleReady.innerHTML = '装填完了<br><span style="font-size:9px">解除</span>';
+    statusBanner.textContent = 'READY: 狙う場所をダブルタップで発射！';
+    statusBanner.style.opacity = '1';
+    hudWire.textContent = 'READY';
+  } else if (newState === GRAPPLE_STATE.HOOKED) {
+    wireMesh.visible = true;
+    anchorSphere.visible = true;
+    anchorSphere.position.set(anchorPoint.x, anchorPoint.y, anchorPoint.z);
+    reticleEl.classList.add('hooked');
+    btnGrappleReady.classList.add('state-hooked');
+    btnGrappleReady.innerHTML = 'ワイヤー<br>切断';
+    statusBanner.style.opacity = '0';
+  }
+}
+
+// ダブルタップ座標へのレイキャスト発射
+const raycaster = new THREE.Raycaster();
+raycaster.far = MAX_GRAPPLE_RANGE;
+
+function fireGrappleAtScreenPos(clientX, clientY) {
+  if (grappleState !== GRAPPLE_STATE.READY) return;
+
+  const ndc = new THREE.Vector2(
+    (clientX / window.innerWidth) * 2 - 1,
+    -(clientY / window.innerHeight) * 2 + 1
+  );
+
+  raycaster.setFromCamera(ndc, camera);
+  const intersects = raycaster.intersectObjects(grappleTargets, false);
+
+  if (intersects.length > 0) {
+    const hit = intersects[0];
+    // 地面すぐ足元への誤爆を防ぐため最低距離チェック
+    if (hit.distance < 3.0) return;
+
+    anchorPoint.set(hit.point.x, hit.point.y, hit.point.z);
+    // 刺さった瞬間のプレイヤーとアンカーの距離を maxLength として固定
+    maxWireLength = playerBody.position.distanceTo(anchorPoint);
+    setGrappleState(GRAPPLE_STATE.HOOKED);
+    sound.playGrappleShoot();
+  } else {
+    // 射程外通知
+    statusBanner.textContent = 'OUT OF RANGE: もう少し近くのビルや電柱を狙おう！';
+    statusBanner.style.opacity = '1';
+  }
+}
+
+// ==========================================
+// 6. マルチタッチ完全独立管理（identifier追跡）
+// ==========================================
+const inputState = {
+  moveX: 0,
+  moveY: 0,
+  reelIn: false,
+  reelOut: false
+};
+
+// カメラ回転角（Yaw / Pitch）
+let camYaw = 0;
+let camPitch = -0.08;
+let isFPS = false;
+
+// --- 左側バーチャルパッド（位置完全固定） ---
+const joystickBase = document.getElementById('joystick-base');
+const joystickStick = document.getElementById('joystick-stick');
+let joyTouchId = null;
+const JOY_MAX_RADIUS = 42;
+
+function updateJoystick(clientX, clientY) {
+  const rect = joystickBase.getBoundingClientRect();
+  const centerX = rect.left + rect.width / 2;
+  const centerY = rect.top + rect.height / 2;
+
+  let dx = clientX - centerX;
+  let dy = clientY - centerY;
+  const dist = Math.hypot(dx, dy);
+
+  // ベース位置は絶対に動かさず、スティックのみ可動範囲内にクランプ
+  if (dist > JOY_MAX_RADIUS) {
+    dx = (dx / dist) * JOY_MAX_RADIUS;
+    dy = (dy / dist) * JOY_MAX_RADIUS;
+  }
+
+  joystickStick.style.transform = `translate(${dx}px, ${dy}px)`;
+  inputState.moveX = dx / JOY_MAX_RADIUS;
+  inputState.moveY = dy / JOY_MAX_RADIUS;
+}
+
+function resetJoystick() {
+  joyTouchId = null;
+  joystickStick.style.transform = `translate(0px, 0px)`;
+  inputState.moveX = 0;
+  inputState.moveY = 0;
+}
+
+joystickBase.addEventListener('touchstart', (e) => {
+  e.preventDefault();
+  e.stopPropagation();
+  if (joyTouchId !== null) return;
+  const t = e.changedTouches[0];
+  joyTouchId = t.identifier;
+  updateJoystick(t.clientX, t.clientY);
+}, { passive: false });
+
+joystickBase.addEventListener('touchmove', (e) => {
+  e.preventDefault();
+  e.stopPropagation();
+  for (let i = 0; i < e.changedTouches.length; i++) {
+    const t = e.changedTouches[i];
+    if (t.identifier === joyTouchId) {
+      updateJoystick(t.clientX, t.clientY);
+      break;
+    }
+  }
+}, { passive: false });
+
+const handleJoyEnd = (e) => {
+  e.preventDefault();
+  e.stopPropagation();
+  for (let i = 0; i < e.changedTouches.length; i++) {
+    if (e.changedTouches[i].identifier === joyTouchId) {
+      resetJoystick();
+      break;
+    }
+  }
+};
+joystickBase.addEventListener('touchend', handleJoyEnd, { passive: false });
+joystickBase.addEventListener('touchcancel', handleJoyEnd, { passive: false });
+
+// --- アクションボタン群（個別タッチID追跡） ---
+function bindHoldButton(el, onDown, onUp) {
+  let activeTouchId = null;
+  el.addEventListener('touchstart', (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    if (activeTouchId !== null) return;
+    activeTouchId = e.changedTouches[0].identifier;
+    el.classList.add('active');
+    onDown();
+  }, { passive: false });
+
+  const endFn = (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    for (let i = 0; i < e.changedTouches.length; i++) {
+      if (e.changedTouches[i].identifier === activeTouchId) {
+        activeTouchId = null;
+        el.classList.remove('active');
+        if (onUp) onUp();
+        break;
+      }
+    }
+  };
+  el.addEventListener('touchend', endFn, { passive: false });
+  el.addEventListener('touchcancel', endFn, { passive: false });
+}
+
+// 【グラップル準備 / 切断】ボタン
+bindHoldButton(btnGrappleReady, () => {
+  if (grappleState === GRAPPLE_STATE.IDLE) {
+    setGrappleState(GRAPPLE_STATE.READY);
+  } else {
+    // READY解除 または HOOKED切断
+    if (grappleState === GRAPPLE_STATE.HOOKED) sound.playDetach();
+    setGrappleState(GRAPPLE_STATE.IDLE);
+  }
+});
+
+// 【引き寄せ】ボタン（長押し）
+bindHoldButton(
+  document.getElementById('btn-reel-in'),
+  () => { inputState.reelIn = true; },
+  () => { inputState.reelIn = false; }
+);
+
+// 【伸ばし】ボタン（長押し）
+bindHoldButton(
+  document.getElementById('btn-reel-out'),
+  () => { inputState.reelOut = true; },
+  () => { inputState.reelOut = false; }
+);
+
+// 【ジャンプ / 空中ブースト / ワイヤー解除ジャンプ】ボタン
+let airJumpsLeft = 2;
+function performJump() {
+  sound.playJump();
+  // ワイヤー固定中にジャンプを押すと、ワイヤーを切って上方へ大跳躍！
+  if (grappleState === GRAPPLE_STATE.HOOKED) {
+    setGrappleState(GRAPPLE_STATE.IDLE);
+    playerBody.velocity.y = Math.max(playerBody.velocity.y + 14, 18);
+    airJumpsLeft = 1;
+    return;
+  }
+
+  const forward = new THREE.Vector3(-Math.sin(camYaw), 0, -Math.cos(camYaw));
+  if (isGrounded()) {
+    playerBody.velocity.y = 16.5;
+    playerBody.velocity.x += forward.x * 5;
+    playerBody.velocity.z += forward.z * 5;
+    airJumpsLeft = 2;
+  } else if (airJumpsLeft > 0) {
+    // 空中二段ジャンプ＆前方エアダッシュ
+    playerBody.velocity.y = 14.5;
+    playerBody.velocity.x += forward.x * 8.5;
+    playerBody.velocity.z += forward.z * 8.5;
+    airJumpsLeft--;
+  }
+}
+
+bindHoldButton(document.getElementById('btn-jump'), performJump);
+
+// 視点切替ボタン
+const btnCamera = document.getElementById('btn-camera');
+btnCamera.addEventListener('touchstart', (e) => {
+  e.preventDefault();
+  e.stopPropagation();
+  isFPS = !isFPS;
+  btnCamera.textContent = isFPS ? '視点切替: FPS' : '視点切替: TPS';
+  playerGroup.visible = !isFPS;
+}, { passive: false });
+btnCamera.addEventListener('click', () => {
+  isFPS = !isFPS;
+  btnCamera.textContent = isFPS ? '視点切替: FPS' : '視点切替: TPS';
+  playerGroup.visible = !isFPS;
+});
+
+// --- 右側空白エリア：スワイプカメラ操作＆ダブルタップ発射の厳密分離 ---
+let camTouchId = null;
+let camLastX = 0;
+let camLastY = 0;
+let camStartX = 0;
+let camStartY = 0;
+let camStartTime = 0;
+let camMoved = false;
+
+let lastTapTime = 0;
+let lastTapX = 0;
+let lastTapY = 0;
+
+canvas.addEventListener('touchstart', (e) => {
+  e.preventDefault();
+  for (let i = 0; i < e.changedTouches.length; i++) {
+    const t = e.changedTouches[i];
+    // すでにカメラ操作中の指がある場合は無視
+    if (camTouchId !== null) continue;
+
+    camTouchId = t.identifier;
+    camLastX = camStartX = t.clientX;
+    camLastY = camStartY = t.clientY;
+    camStartTime = performance.now();
+    camMoved = false;
+  }
+}, { passive: false });
+
+canvas.addEventListener('touchmove', (e) => {
+  e.preventDefault();
+  for (let i = 0; i < e.changedTouches.length; i++) {
+    const t = e.changedTouches[i];
+    if (t.identifier === camTouchId) {
+      const dx = t.clientX - camLastX;
+      const dy = t.clientY - camLastY;
+      const totalDist = Math.hypot(t.clientX - camStartX, t.clientY - camStartY);
+
+      if (totalDist > 10) {
+        camMoved = true;
+      }
+
+      // ドラッグによるカメラ回転
+      const sensitivity = 0.0052;
+      camYaw -= dx * sensitivity;
+      camPitch -= dy * sensitivity;
+      camPitch = Math.max(-Math.PI * 0.44, Math.min(Math.PI * 0.44, camPitch));
+
+      camLastX = t.clientX;
+      camLastY = t.clientY;
+      break;
+    }
+  }
+}, { passive: false });
+
+const handleCamEnd = (e) => {
+  e.preventDefault();
+  for (let i = 0; i < e.changedTouches.length; i++) {
+    const t = e.changedTouches[i];
+    if (t.identifier === camTouchId) {
+      const duration = performance.now() - camStartTime;
+      // 移動量が小さく（12px未満）、短時間（260ms未満）のタップのみタップとして認識
+      if (!camMoved && duration < 260) {
+        const now = performance.now();
+        const tapInterval = now - lastTapTime;
+        const tapDist = Math.hypot(t.clientX - lastTapX, t.clientY - lastTapY);
+
+        if (tapInterval < 340 && tapDist < 48) {
+          // ダブルタップ成立！グラップル発射
+          fireGrappleAtScreenPos(t.clientX, t.clientY);
+          lastTapTime = 0;
+        } else {
+          lastTapTime = now;
+          lastTapX = t.clientX;
+          lastTapY = t.clientY;
+        }
+      }
+      camTouchId = null;
+      break;
+    }
+  }
+};
+canvas.addEventListener('touchend', handleCamEnd, { passive: false });
+canvas.addEventListener('touchcancel', handleCamEnd, { passive: false });
+
+// PCブラウザでのデバッグ・テスト操作もサポート（WASD + マウスドラッグ + ダブルクリック）
+const keys = {};
+window.addEventListener('keydown', (e) => {
+  keys[e.code] = true;
+  if (e.code === 'Space') performJump();
+  if (e.code === 'KeyE' || e.code === 'KeyQ') {
+    if (grappleState === GRAPPLE_STATE.IDLE) setGrappleState(GRAPPLE_STATE.READY);
+    else setGrappleState(GRAPPLE_STATE.IDLE);
+  }
+});
+window.addEventListener('keyup', (e) => { keys[e.code] = false; });
+let mouseDown = false;
+canvas.addEventListener('mousedown', (e) => { mouseDown = true; camLastX = e.clientX; camLastY = e.clientY; });
+window.addEventListener('mouseup', () => { mouseDown = false; });
+window.addEventListener('mousemove', (e) => {
+  if (!mouseDown) return;
+  camYaw -= (e.clientX - camLastX) * 0.004;
+  camPitch = Math.max(-1.3, Math.min(1.3, camPitch - (e.clientY - camLastY) * 0.004));
+  camLastX = e.clientX;
+  camLastY = e.clientY;
+});
+canvas.addEventListener('dblclick', (e) => {
+  fireGrappleAtScreenPos(e.clientX, e.clientY);
+});
+
+// ==========================================
+// 7. 接地判定＆振り子物理演算ループ
+// ==========================================
+function isGrounded() {
+  // プレイヤー足元へのレイキャストで接地確認
+  const from = playerBody.position;
+  const to = new CANNON.Vec3(from.x, from.y - PLAYER_RADIUS - 0.25, from.z);
+  const result = new CANNON.RaycastResult();
+  world.raycastClosest(from, to, { skipBackfaces: true }, result);
+  return result.hasHit;
+}
+
+// スピード線Canvasセットアップ
+const speedCanvas = document.getElementById('speed-lines');
+const speedCtx = speedCanvas.getContext('2d');
+function resizeCanvases() {
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  camera.aspect = window.innerWidth / window.innerHeight;
+  camera.updateProjectionMatrix();
+  speedCanvas.width = window.innerWidth;
+  speedCanvas.height = window.innerHeight;
+}
+window.addEventListener('resize', resizeCanvases);
+resizeCanvases();
+
+function drawSpeedLines(intensity) {
+  if (intensity <= 0.02) {
+    speedCanvas.style.opacity = '0';
+    return;
+  }
+  speedCanvas.style.opacity = String(Math.min(0.85, intensity));
+  const w = speedCanvas.width;
+  const h = speedCanvas.height;
+  const cx = w / 2;
+  const cy = h / 2;
+  speedCtx.clearRect(0, 0, w, h);
+
+  const lineCount = 36;
+  const innerR = Math.min(w, h) * (0.48 - intensity * 0.12);
+  const outerR = Math.max(w, h) * 0.8;
+
+  speedCtx.strokeStyle = 'rgba(224, 251, 252, 0.55)';
+  for (let i = 0; i < lineCount; i++) {
+    const angle = (i / lineCount) * Math.PI * 2 + (Math.random() - 0.5) * 0.08;
+    const rStart = innerR + Math.random() * 40;
+    speedCtx.lineWidth = 1 + Math.random() * 2.5 * intensity;
+    speedCtx.beginPath();
+    speedCtx.moveTo(cx + Math.cos(angle) * rStart, cy + Math.sin(angle) * rStart);
+    speedCtx.lineTo(cx + Math.cos(angle) * outerR, cy + Math.sin(angle) * outerR);
+    speedCtx.stroke();
+  }
+}
+
+// ==========================================
+// 8. メインアニメーションループ
+// ==========================================
+const hudSpeed = document.getElementById('hud-speed');
+const hudDist = document.getElementById('hud-dist');
+let maxDistance = 0;
+let lastTime = performance.now();
+let isRunning = false;
+
+function updatePhysics(dt) {
+  const grounded = isGrounded();
+  if (grounded) airJumpsLeft = 2;
+
+  // キーボード入力の統合
+  let mx = inputState.moveX;
+  let my = inputState.moveY;
+  if (keys['KeyA'] || keys['ArrowLeft']) mx = -1;
+  if (keys['KeyD'] || keys['ArrowRight']) mx = 1;
+  if (keys['KeyW'] || keys['ArrowUp']) my = -1;
+  if (keys['KeyS'] || keys['ArrowDown']) my = 1;
+  const isReelingIn = inputState.reelIn || keys['ShiftLeft'] || keys['KeyR'];
+  const isReelingOut = inputState.reelOut || keys['KeyF'];
+
+  // カメラ向き基準の水平移動ベクトル
+  const forward = new THREE.Vector3(-Math.sin(camYaw), 0, -Math.cos(camYaw));
+  const right = new THREE.Vector3(Math.cos(camYaw), 0, -Math.sin(camYaw));
+  const moveDir = new THREE.Vector3()
+    .addScaledVector(forward, -my)
+    .addScaledVector(right, mx);
+
+  if (moveDir.lengthSq() > 0.001) {
+    moveDir.normalize();
+    if (grounded) {
+      // 地上走行：素早い加速
+      const targetSpeed = 24;
+      playerBody.velocity.x += (moveDir.x * targetSpeed - playerBody.velocity.x) * 10 * dt;
+      playerBody.velocity.z += (moveDir.z * targetSpeed - playerBody.velocity.z) * 10 * dt;
+    } else {
+      // 空中＆スイング中の軌道コントロール（スイングに推進力を乗せる）
+      const airForce = grappleState === GRAPPLE_STATE.HOOKED ? 1650 : 1100;
+      playerBody.applyForce(new CANNON.Vec3(moveDir.x * airForce, 0, moveDir.z * airForce));
+    }
+  } else if (grounded) {
+    // 地上での自然な減速
+    playerBody.velocity.x *= Math.pow(0.05, dt);
+    playerBody.velocity.z *= Math.pow(0.05, dt);
+  }
+
+  // --- 最重要：ワイヤーの制約（振り子物理）と巻き取り・延長 ---
+  if (grappleState === GRAPPLE_STATE.HOOKED) {
+    // 引き寄せ（巻き取り）：maxLength を高速で縮めることで振り子半径が縮み遠心力と張力で加速・上昇！
+    if (isReelingIn) {
+      maxWireLength = Math.max(2.5, maxWireLength - 38.0 * dt);
+    }
+    // 伸ばし：maxLength を少しずつ長くして高度を下げる
+    if (isReelingOut) {
+      maxWireLength = Math.min(MAX_GRAPPLE_RANGE, maxWireLength + 24.0 * dt);
+    }
+
+    // プレイヤーからアンカーへのベクトル
+    const toAnchor = new CANNON.Vec3();
+    anchorPoint.vsub(playerBody.position, toAnchor);
+    const currentDist = toAnchor.length();
+
+    // maxWireLength を超えている場合、張力制約を厳密に適用（位置補正＋法線方向速度の反射/打ち消し）
+    if (currentDist > maxWireLength && currentDist > 0.0001) {
+      const dir = toAnchor.scale(1 / currentDist); // アンカーへ向かう単位ベクトル
+
+      // 1. 位置を maxWireLength の球面上に引き戻す
+      const excess = currentDist - maxWireLength;
+      playerBody.position.vadd(dir.scale(excess), playerBody.position);
+
+      // 2. アンカーから遠ざかる方向の速度成分を打ち消し、接線方向（スイング軌道）へ変換
+      const radialSpeed = playerBody.velocity.dot(dir);
+      if (radialSpeed < 0) {
+        // 遠ざかる速度をキャンセル（巻き取り中は内向き速度を与える）
+        const pullBoost = isReelingIn ? 14.0 : 0.0;
+        const correction = dir.scale(-radialSpeed + pullBoost);
+        playerBody.velocity.vadd(correction, playerBody.velocity);
+      } else if (isReelingIn && radialSpeed < 28) {
+        // 巻き取り中は半径縮小に伴う内向き速度を補助
+        playerBody.velocity.vadd(dir.scale(22 * dt), playerBody.velocity);
+      }
+    }
+
+    // ワイヤーメッシュの位置・回転・長さ更新
+    const pPos = new THREE.Vector3(playerBody.position.x, playerBody.position.y, playerBody.position.z);
+    const aPos = new THREE.Vector3(anchorPoint.x, anchorPoint.y, anchorPoint.z);
+    wireMesh.position.copy(pPos);
+    wireMesh.lookAt(aPos);
+    wireMesh.scale.set(1, 1, pPos.distanceTo(aPos));
+
+    hudWire.textContent = `${maxWireLength.toFixed(1)} m`;
+  }
+
+  // 物理ステップ進行
+  world.step(1 / 60, dt, 3);
+
+  // 落下リスポーン救済（万が一奈落へ落ちた場合）
+  if (playerBody.position.y < -15) {
+    setGrappleState(GRAPPLE_STATE.IDLE);
+    playerBody.position.set(0, 35, playerBody.position.z);
+    playerBody.velocity.set(0, 0, -15);
+  }
+}
+
+function updateCameraAndEffects(dt) {
+  const speed = playerBody.velocity.length();
+  const kmh = Math.round(speed * 3.6);
+  hudSpeed.textContent = `${kmh} km/h`;
+
+  const dist = Math.max(0, Math.round(-playerBody.position.z));
+  if (dist > maxDistance) maxDistance = dist;
+  hudDist.textContent = `${maxDistance} m`;
+
+  // 風切り音更新
+  sound.updateWind(speed);
+
+  // 動的FOV（視野角）：速度に応じて68度〜102度まで滑らかに拡大
+  const speedRatio = Math.max(0, Math.min(1, (speed - 12) / 55));
+  const targetFov = BASE_FOV + speedRatio * 34;
+  camera.fov += (targetFov - camera.fov) * 8 * dt;
+  camera.updateProjectionMatrix();
+
+  // スピード線エフェクト
+  drawSpeedLines(Math.max(0, (speed - 22) / 42));
+
+  // カメラ基準位置計算
+  const pPos = new THREE.Vector3(playerBody.position.x, playerBody.position.y, playerBody.position.z);
+  playerGroup.position.copy(pPos);
+  playerGroup.rotation.y = camYaw;
+
+  const lookDir = new THREE.Vector3(
+    -Math.sin(camYaw) * Math.cos(camPitch),
+    Math.sin(camPitch),
+    -Math.cos(camYaw) * Math.cos(camPitch)
+  );
+
+  if (isFPS) {
+    camera.position.copy(pPos).add(new THREE.Vector3(0, 0.45, 0));
+  } else {
+    // TPS視点：プレイヤーのやや後方・上方から追従
+    const camOffset = lookDir.clone().multiplyScalar(-6.8);
+    camOffset.y += 1.6;
+    camera.position.copy(pPos).add(camOffset);
+    // 地面めり込み防止
+    if (camera.position.y < 1.0) camera.position.y = 1.0;
+  }
+
+  // 控えめで心地よい微細カメラシェイク（画面酔い・照準阻害を防ぐ厳密な上限）
+  if (speed > 24) {
+    const shakeAmp = Math.min(0.055, ((speed - 24) / 60) * 0.055);
+    camera.position.x += (Math.random() - 0.5) * shakeAmp;
+    camera.position.y += (Math.random() - 0.5) * shakeAmp;
+  }
+
+  const lookTarget = pPos.clone().add(lookDir.multiplyScalar(25));
+  camera.lookAt(lookTarget);
+
+  // エンドレス街並みチャンクの動的生成＆後方メモリ解放
+  const currentChunk = Math.floor(-playerBody.position.z / CHUNK_LENGTH);
+  for (let i = currentChunk - 1; i <= currentChunk + 3; i++) {
+    generateChunk(i);
+  }
+  for (const idx of chunks.keys()) {
+    if (idx < currentChunk - 2 || idx > currentChunk + 4) {
+      removeChunk(idx);
+    }
+  }
+}
+
+function animate(now) {
+  requestAnimationFrame(animate);
+  const dt = Math.min(0.05, (now - lastTime) / 1000);
+  lastTime = now;
+
+  if (isRunning) {
+    updatePhysics(dt);
+    updateCameraAndEffects(dt);
+  }
+  renderer.render(scene, camera);
+}
+
+// スタートボタン（AudioContext有効化＆フルスクリーン試行）
+document.getElementById('btn-start').addEventListener('click', async () => {
+  sound.init();
+  if (sound.ctx && sound.ctx.state === 'suspended') {
+    await sound.ctx.resume();
+  }
+  try {
+    if (document.documentElement.requestFullscreen) {
+      await document.documentElement.requestFullscreen();
+    }
+    if (screen.orientation && screen.orientation.lock) {
+      await screen.orientation.lock('landscape').catch(() => {});
+    }
+  } catch (e) {}
+
+  document.getElementById('start-overlay').style.display = 'none';
+  isRunning = true;
+  lastTime = performance.now();
+});
+
+requestAnimationFrame(animate);
+</script>
+</body>
+</html>
