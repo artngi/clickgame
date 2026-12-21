@@ -1,0 +1,1448 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>キャベツ千切り工場 3D</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.min.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=M+PLUS+Rounded+1c:wght@700;900&display=swap" rel="stylesheet">
+    <style>
+        body {
+            margin: 0;
+            overflow: hidden;
+            font-family: 'M PLUS Rounded 1c', sans-serif;
+            background-color: #1e293b;
+            touch-action: manipulation;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+        #canvas-container {
+            position: fixed;
+            inset: 0;
+            width: 100vw;
+            height: 100vh;
+            z-index: 1;
+        }
+        .ui-layer {
+            position: fixed;
+            inset: 0;
+            z-index: 10;
+            pointer-events: none;
+        }
+        .interactive {
+            pointer-events: auto;
+        }
+        .pop-text {
+            animation: floatUp 1.15s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+            text-shadow: 0 3px 0 rgba(0,0,0,0.65), 0 0 14px rgba(250,204,21,0.85);
+        }
+        @keyframes floatUp {
+            0% { transform: translate(-50%, 0) scale(0.65); opacity: 0; }
+            18% { transform: translate(-50%, -24px) scale(1.25); opacity: 1; }
+            78% { transform: translate(-50%, -72px) scale(1.0); opacity: 1; }
+            100% { transform: translate(-50%, -98px) scale(0.9); opacity: 0; }
+        }
+        .cut-flash {
+            animation: flashAnim 0.11s ease-out;
+        }
+        @keyframes flashAnim {
+            0% { transform: scale(1.18); }
+            100% { transform: scale(1.0); }
+        }
+    </style>
+</head>
+<body>
+
+    <div id="canvas-container"></div>
+
+    <!-- ゲームUIオーバーレイ -->
+    <div class="ui-layer flex flex-col justify-between p-4 sm:p-6">
+        <!-- 上部ステータスバー -->
+        <div class="flex justify-between items-start gap-2">
+            <!-- 累計売上 & 処理玉数 -->
+            <div class="bg-slate-900/75 backdrop-blur-md border-2 border-emerald-400/50 rounded-2xl px-4 py-2 text-white shadow-xl">
+                <div class="text-[11px] text-emerald-300 font-bold tracking-wider">累計売上（エンドレス）</div>
+                <div id="total-money" class="text-2xl sm:text-3xl font-black text-amber-300 leading-none">¥0</div>
+                <div id="shift-info" class="text-xs text-slate-300 mt-1">出荷: 0 玉</div>
+            </div>
+
+            <!-- 現在のカット数・予想金額・ランク -->
+            <div id="cut-badge" class="bg-slate-900/75 backdrop-blur-md border-2 border-white/30 rounded-2xl px-4 py-2 text-center text-white shadow-xl transition-transform">
+                <div class="text-[11px] text-slate-300 font-bold">今回の細かさ</div>
+                <div class="flex items-baseline justify-center gap-1">
+                    <span id="cut-count" class="text-3xl sm:text-4xl font-black text-white leading-none">0</span>
+                    <span class="text-sm font-bold text-slate-300">カット</span>
+                </div>
+                <div class="flex items-center justify-center gap-2 mt-0.5">
+                    <span id="rank-label" class="text-xs font-black text-lime-400">荒切り</span>
+                    <span id="est-price" class="text-xs font-bold text-amber-200">予想 ¥50</span>
+                </div>
+            </div>
+
+            <!-- サウンド切替 -->
+            <button id="mute-btn" class="interactive bg-slate-900/75 hover:bg-slate-800 active:scale-95 backdrop-blur-md border-2 border-white/30 rounded-full w-12 h-12 flex items-center justify-center text-xl shadow-xl transition" title="サウンド切替">
+                🔊
+            </button>
+        </div>
+
+        <!-- ポップアップ表示エリア -->
+        <div id="popup-container" class="relative w-full h-32 flex items-center justify-center"></div>
+
+        <!-- 下部ゲージ & カット目盛り & タップ案内 -->
+        <div class="w-full max-w-lg mx-auto mb-2">
+            <div class="flex justify-between text-xs font-black text-white drop-shadow mb-1 px-1">
+                <span id="phase-text">スライド中！連打！</span>
+                <span id="time-text">1.00s</span>
+            </div>
+            <div class="relative w-full h-6 bg-slate-900/80 rounded-full p-1 border-2 border-white/40 shadow-xl overflow-hidden">
+                <div id="slide-gauge" class="h-full w-0 rounded-full bg-gradient-to-r from-lime-400 via-amber-400 to-rose-500 transition-none"></div>
+                <!-- カット位置の目盛りを動的に追加するレイヤー -->
+                <div id="cut-marks" class="absolute inset-0 pointer-events-none"></div>
+            </div>
+            <div class="text-center text-white/90 text-xs sm:text-sm font-bold mt-2 drop-shadow-md">
+                画面タップ / クリック / スペースキーでその位置をザクッと切断！
+            </div>
+        </div>
+    </div>
+
+    <!-- タイトル画面 -->
+    <div id="title-screen" class="ui-layer interactive flex items-center justify-center bg-slate-950/55 backdrop-blur-sm p-4">
+        <div class="bg-white/95 border-4 border-emerald-500 rounded-3xl p-6 sm:p-8 max-w-md w-full text-center shadow-2xl">
+            <div class="inline-block bg-emerald-100 text-emerald-700 font-black text-xs px-3 py-1 rounded-full mb-2">3D 連打アクション・エンドレス</div>
+            <h1 class="text-3xl sm:text-4xl font-black text-slate-800 tracking-tight mb-2">
+                キャベツ<span class="text-emerald-600">千切り</span>工場
+            </h1>
+            <p class="text-sm text-slate-600 font-bold mb-6 leading-relaxed">
+                包丁が左から右へ<span class="text-rose-500">2秒</span>でスライド！<br>
+                タップした位置でキャベツが動的に真っ二つ！<br>
+                連打して極細千切りを無限に出荷しよう！
+            </p>
+            <button id="start-btn" class="w-full py-4 rounded-2xl bg-gradient-to-b from-emerald-400 to-emerald-600 hover:from-emerald-300 hover:to-emerald-500 active:scale-95 text-white font-black text-xl shadow-[0_6px_0_#047857] transition cursor-pointer">
+                作業スタート（エンドレス）
+            </button>
+        </div>
+    </div>
+
+    <script>
+        // ==========================================
+        // サウンドエンジン (Web Audio API 合成)
+        // ==========================================
+        class SoundEngine {
+            constructor() {
+                this.ctx = null;
+                this.muted = false;
+            }
+            init() {
+                if (!this.ctx) {
+                    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+                    if (AudioCtx) this.ctx = new AudioCtx();
+                }
+                if (this.ctx && this.ctx.state === 'suspended') {
+                    this.ctx.resume();
+                }
+            }
+            toggleMute() {
+                this.muted = !this.muted;
+                return this.muted;
+            }
+            // 「トントン！」包丁カット音（連打するほどピッチが上がる）
+            playChop(cutCount) {
+                if (this.muted || !this.ctx) return;
+                const now = this.ctx.currentTime;
+                const pitchBoost = Math.min(cutCount * 16, 260);
+
+                // まな板の木を叩く低中音
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+                osc.type = 'triangle';
+                osc.frequency.setValueAtTime(220 + pitchBoost * 0.45 + Math.random() * 22, now);
+                osc.frequency.exponentialRampToValueAtTime(75, now + 0.045);
+                gain.gain.setValueAtTime(0.32, now);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + 0.055);
+                osc.connect(gain);
+                gain.connect(this.ctx.destination);
+                osc.start(now);
+                osc.stop(now + 0.06);
+
+                // キャベツのシャキッという切断ノイズ
+                const bufferSize = this.ctx.sampleRate * 0.036;
+                const buffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate);
+                const data = buffer.getChannelData(0);
+                for (let i = 0; i < bufferSize; i++) {
+                    data[i] = (Math.random() * 2 - 1) * (1 - i / bufferSize);
+                }
+                const noise = this.ctx.createBufferSource();
+                noise.buffer = buffer;
+                const filter = this.ctx.createBiquadFilter();
+                filter.type = 'bandpass';
+                filter.frequency.value = 1900 + pitchBoost * 3.2;
+                filter.Q.value = 1.6;
+                const nGain = this.ctx.createGain();
+                nGain.gain.setValueAtTime(0.24, now);
+                nGain.gain.exponentialRampToValueAtTime(0.001, now + 0.036);
+                noise.connect(filter);
+                filter.connect(nGain);
+                nGain.connect(this.ctx.destination);
+                noise.start(now);
+            }
+            // 「チャリン♪」換金音
+            playCash() {
+                if (this.muted || !this.ctx) return;
+                const now = this.ctx.currentTime;
+                const freqs = [1567.98, 2093.0, 2637.02]; // G6, C7, E7
+                freqs.forEach((f, idx) => {
+                    const osc = this.ctx.createOscillator();
+                    const gain = this.ctx.createGain();
+                    osc.type = 'sine';
+                    osc.frequency.setValueAtTime(f, now + idx * 0.05);
+                    gain.gain.setValueAtTime(0.001, now + idx * 0.05);
+                    gain.gain.linearRampToValueAtTime(0.16, now + idx * 0.05 + 0.01);
+                    gain.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.05 + 0.42);
+                    osc.connect(gain);
+                    gain.connect(this.ctx.destination);
+                    osc.start(now + idx * 0.05);
+                    osc.stop(now + idx * 0.05 + 0.45);
+                });
+            }
+            // 次のキャベツ搬入音
+            playSlideIn() {
+                if (this.muted || !this.ctx) return;
+                const now = this.ctx.currentTime;
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(260, now);
+                osc.frequency.exponentialRampToValueAtTime(410, now + 0.09);
+                gain.gain.setValueAtTime(0.08, now);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + 0.1);
+                osc.connect(gain);
+                gain.connect(this.ctx.destination);
+                osc.start(now);
+                osc.stop(now + 0.11);
+            }
+        }
+        const sfx = new SoundEngine();
+
+        // ==========================================
+        // プロシージャルテクスチャ生成関数
+        // （外皮と断面を高精細・リアル化）
+        // ==========================================
+        function createCabbageOuterTextures() {
+            const size = 512;
+            const colorCanvas = document.createElement('canvas');
+            colorCanvas.width = size; colorCanvas.height = size;
+            const ctx = colorCanvas.getContext('2d');
+
+            const bumpCanvas = document.createElement('canvas');
+            bumpCanvas.width = size; bumpCanvas.height = size;
+            const bCtx = bumpCanvas.getContext('2d');
+
+            // 決定的擬似乱数（シード固定で再現性のある自然な模様を生成）
+            let seed = 1337;
+            const rand = () => {
+                seed = (seed * 16807) % 2147483647;
+                return (seed - 1) / 2147483646;
+            };
+
+            // ベース：外側は濃い黄緑〜鮮やかな緑、底面付近は淡い黄緑〜白
+            const grad = ctx.createLinearGradient(0, 0, 0, size);
+            grad.addColorStop(0.0, '#2c6e22');
+            grad.addColorStop(0.32, '#4a9432');
+            grad.addColorStop(0.68, '#77b84b');
+            grad.addColorStop(0.88, '#bfe08a');
+            grad.addColorStop(1.0, '#edf5cf');
+            ctx.fillStyle = grad;
+            ctx.fillRect(0, 0, size, size);
+
+            bCtx.fillStyle = '#808080';
+            bCtx.fillRect(0, 0, size, size);
+
+            // 1. 多層的な濃淡ノイズ（バリューノイズ風の葉のムラと厚み表現）
+            for (let octave = 0; octave < 3; octave++) {
+                const count = octave === 0 ? 120 : (octave === 1 ? 380 : 900);
+                const minR = octave === 0 ? 28 : (octave === 1 ? 12 : 4);
+                const maxR = octave === 0 ? 64 : (octave === 1 ? 26 : 10);
+                const alpha = octave === 0 ? 0.14 : (octave === 1 ? 0.16 : 0.12);
+
+                for (let i = 0; i < count; i++) {
+                    const x = rand() * size;
+                    const y = rand() * size;
+                    const r = minR + rand() * (maxR - minR);
+                    const light = rand() > 0.48;
+                    const g = ctx.createRadialGradient(x, y, 0, x, y, r);
+                    if (light) {
+                        g.addColorStop(0, `rgba(210, 240, 148, ${alpha})`);
+                    } else {
+                        g.addColorStop(0, `rgba(28, 78, 20, ${alpha})`);
+                    }
+                    g.addColorStop(1, 'rgba(0,0,0,0)');
+                    ctx.fillStyle = g;
+                    ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
+
+                    const bg = bCtx.createRadialGradient(x, y, 0, x, y, r);
+                    bg.addColorStop(0, light ? 'rgba(235,235,235,0.22)' : 'rgba(25,25,25,0.22)');
+                    bg.addColorStop(1, 'rgba(128,128,128,0)');
+                    bCtx.fillStyle = bg;
+                    bCtx.beginPath(); bCtx.arc(x, y, r, 0, Math.PI * 2); bCtx.fill();
+                }
+            }
+
+            // 2. 外葉の重なり合う境界（葉のフチの影と立体的な輪郭）
+            const drawLeafOutline = (cx, baseY, width, height, tilt) => {
+                ctx.save();
+                bCtx.save();
+
+                const traceLeaf = (targetCtx) => {
+                    targetCtx.beginPath();
+                    const steps = 36;
+                    for (let s = 0; s <= steps; s++) {
+                        const t = s / steps;
+                        const ang = Math.PI + t * Math.PI; // 左から上を経て右へ
+                        const wave = Math.sin(t * Math.PI * 7 + cx * 0.1) * 7
+                                   + Math.cos(t * Math.PI * 13 + baseY * 0.05) * 3.5;
+                        const lx = Math.cos(ang) * (width * 0.5 + wave);
+                        const ly = Math.sin(ang) * (height + wave);
+                        const px = cx + lx * Math.cos(tilt) - ly * Math.sin(tilt);
+                        const py = baseY + lx * Math.sin(tilt) + ly * Math.cos(tilt);
+                        if (s === 0) targetCtx.moveTo(px, py);
+                        else targetCtx.lineTo(px, py);
+                    }
+                };
+
+                // 葉の内側のわずかなハイライトと陰影
+                traceLeaf(ctx);
+                ctx.lineTo(cx, baseY + 30);
+                ctx.closePath();
+                const lg = ctx.createLinearGradient(cx, baseY - height, cx, baseY);
+                lg.addColorStop(0, 'rgba(65, 138, 42, 0.28)');
+                lg.addColorStop(0.7, 'rgba(130, 195, 78, 0.18)');
+                lg.addColorStop(1, 'rgba(225, 244, 185, 0.25)');
+                ctx.fillStyle = lg;
+                ctx.fill();
+
+                // 葉のフチの暗い落ち影
+                traceLeaf(ctx);
+                ctx.strokeStyle = 'rgba(20, 58, 14, 0.52)';
+                ctx.lineWidth = 6.5;
+                ctx.stroke();
+
+                // 葉のフチの淡い縁取り
+                traceLeaf(ctx);
+                ctx.strokeStyle = 'rgba(198, 232, 138, 0.55)';
+                ctx.lineWidth = 2.0;
+                ctx.stroke();
+
+                // バンプマップに葉の段差
+                traceLeaf(bCtx);
+                bCtx.strokeStyle = 'rgba(20, 20, 20, 0.72)';
+                bCtx.lineWidth = 8.0;
+                bCtx.stroke();
+
+                traceLeaf(bCtx);
+                bCtx.strokeStyle = 'rgba(245, 245, 245, 0.65)';
+                bCtx.lineWidth = 2.5;
+                bCtx.stroke();
+
+                ctx.restore();
+                bCtx.restore();
+            };
+
+            const leafConfigs = [
+                { cx: 80,  baseY: 515, w: 250, h: 350, tilt: -0.14 },
+                { cx: 260, baseY: 520, w: 290, h: 420, tilt: 0.08 },
+                { cx: 430, baseY: 515, w: 260, h: 370, tilt: 0.16 },
+                { cx: 165, baseY: 520, w: 240, h: 290, tilt: 0.05 },
+                { cx: 355, baseY: 520, w: 240, h: 310, tilt: -0.09 },
+            ];
+            leafConfigs.forEach(cfg => drawLeafOutline(cfg.cx, cfg.baseY, cfg.w, cfg.h, cfg.tilt));
+
+            // 3. 主脈（太い白い中央葉脈）と左右へ斜めに分枝する側脈＋網目状の細脈
+            const drawVeinSystem = (startX, startY, endX, endY, baseWidth) => {
+                const segs = 14;
+                const pts = [];
+                for (let i = 0; i <= segs; i++) {
+                    const t = i / segs;
+                    const curve = Math.sin(t * Math.PI) * (rand() - 0.5) * 28;
+                    const px = startX + (endX - startX) * t + curve;
+                    const py = startY + (endY - startY) * t;
+                    pts.push({ x: px, y: py, t });
+                }
+
+                // 側脈（左右斜め前方へ枝分かれ）
+                for (let i = 2; i < pts.length - 1; i++) {
+                    const p = pts[i];
+                    const nextP = pts[i + 1];
+                    const mainAng = Math.atan2(nextP.y - p.y, nextP.x - p.x);
+
+                    [-1, 1].forEach(side => {
+                        const branchLen = (1 - p.t * 0.55) * (45 + rand() * 55);
+                        const branchAng = mainAng + side * (0.48 + rand() * 0.35);
+                        const bx = p.x + Math.cos(branchAng) * branchLen;
+                        const by = p.y + Math.sin(branchAng) * branchLen;
+                        const midX = (p.x + bx) * 0.5 + (rand() - 0.5) * 14;
+                        const midY = (p.y + by) * 0.5 + (rand() - 0.5) * 10;
+
+                        const lw = Math.max(0.8, baseWidth * (1 - p.t * 0.65) * 0.42);
+                        ctx.strokeStyle = `rgba(232, 248, 200, ${0.42 + (1 - p.t) * 0.3})`;
+                        ctx.lineWidth = lw;
+                        ctx.beginPath();
+                        ctx.moveTo(p.x, p.y);
+                        ctx.quadraticCurveTo(midX, midY, bx, by);
+                        ctx.stroke();
+
+                        bCtx.strokeStyle = 'rgba(235, 235, 235, 0.58)';
+                        bCtx.lineWidth = lw + 1.5;
+                        bCtx.beginPath();
+                        bCtx.moveTo(p.x, p.y);
+                        bCtx.quadraticCurveTo(midX, midY, bx, by);
+                        bCtx.stroke();
+
+                        // さらに細かい三次葉脈（網目感）
+                        if (rand() > 0.3) {
+                            const sAng = branchAng + side * (0.55 + rand() * 0.3);
+                            const sLen = branchLen * (0.32 + rand() * 0.25);
+                            const sx = midX + Math.cos(sAng) * sLen;
+                            const sy = midY + Math.sin(sAng) * sLen;
+                            ctx.strokeStyle = 'rgba(220, 242, 185, 0.28)';
+                            ctx.lineWidth = 0.8;
+                            ctx.beginPath();
+                            ctx.moveTo(midX, midY);
+                            ctx.lineTo(sx, sy);
+                            ctx.stroke();
+                        }
+                    });
+                }
+
+                // 主脈の影
+                ctx.strokeStyle = 'rgba(42, 85, 26, 0.28)';
+                ctx.lineWidth = baseWidth + 3.5;
+                ctx.lineCap = 'round';
+                ctx.beginPath();
+                pts.forEach((p, i) => i === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y));
+                ctx.stroke();
+
+                // 主脈本体（根元ほど太く白い）
+                for (let i = 0; i < pts.length - 1; i++) {
+                    const p1 = pts[i];
+                    const p2 = pts[i + 1];
+                    const w = Math.max(1.2, baseWidth * (1 - p1.t * 0.78));
+                    ctx.strokeStyle = `rgba(244, 252, 222, ${0.85 - p1.t * 0.38})`;
+                    ctx.lineWidth = w;
+                    ctx.beginPath();
+                    ctx.moveTo(p1.x, p1.y);
+                    ctx.lineTo(p2.x, p2.y);
+                    ctx.stroke();
+
+                    bCtx.strokeStyle = `rgba(255, 255, 255, ${0.9 - p1.t * 0.35})`;
+                    bCtx.lineWidth = w + 2.0;
+                    bCtx.beginPath();
+                    bCtx.moveTo(p1.x, p1.y);
+                    bCtx.lineTo(p2.x, p2.y);
+                    bCtx.stroke();
+                }
+            };
+
+            const mainVeins = [
+                { sx: 65,  sy: 512, ex: 45,  ey: 60,  bw: 8.5 },
+                { sx: 165, sy: 512, ex: 135, ey: 30,  bw: 9.5 },
+                { sx: 256, sy: 512, ex: 265, ey: 20,  bw: 10.5 },
+                { sx: 345, sy: 512, ex: 380, ey: 40,  bw: 9.0 },
+                { sx: 445, sy: 512, ex: 465, ey: 80,  bw: 8.5 },
+                { sx: 115, sy: 512, ex: 185, ey: 140, bw: 5.5 },
+                { sx: 305, sy: 512, ex: 215, ey: 150, bw: 5.5 },
+                { sx: 400, sy: 512, ex: 330, ey: 160, bw: 5.0 },
+            ];
+            mainVeins.forEach(v => drawVeinSystem(v.sx, v.sy, v.ex, v.ey, v.bw));
+
+            // 4. キャベツ特有の微細な縮れシワ（バンプ強調）
+            for (let i = 0; i < 420; i++) {
+                const x = rand() * size;
+                const y = rand() * (size * 0.88);
+                const len = 8 + rand() * 20;
+                const ang = rand() * Math.PI * 2;
+                const ex = x + Math.cos(ang) * len;
+                const ey = y + Math.sin(ang) * len;
+
+                ctx.strokeStyle = rand() > 0.5 ? 'rgba(222, 245, 175, 0.14)' : 'rgba(32, 78, 22, 0.14)';
+                ctx.lineWidth = 1.2;
+                ctx.beginPath();
+                ctx.moveTo(x, y);
+                ctx.quadraticCurveTo((x + ex) * 0.5 + (rand() - 0.5) * 6, (y + ey) * 0.5 + (rand() - 0.5) * 6, ex, ey);
+                ctx.stroke();
+
+                bCtx.strokeStyle = rand() > 0.5 ? 'rgba(240,240,240,0.32)' : 'rgba(35,35,35,0.32)';
+                bCtx.lineWidth = 1.8;
+                bCtx.beginPath();
+                bCtx.moveTo(x, y);
+                bCtx.quadraticCurveTo((x + ex) * 0.5 + (rand() - 0.5) * 6, (y + ey) * 0.5 + (rand() - 0.5) * 6, ex, ey);
+                bCtx.stroke();
+            }
+
+            const map = new THREE.CanvasTexture(colorCanvas);
+            map.colorSpace = THREE.SRGBColorSpace;
+            return {
+                map,
+                bumpMap: new THREE.CanvasTexture(bumpCanvas)
+            };
+        }
+
+        // キャベツ断面（白い芯と幾重にも不規則に重なり合う葉の層構造）
+        function createCabbageCutTexture() {
+            const size = 512;
+            const canvas = document.createElement('canvas');
+            canvas.width = size; canvas.height = size;
+            const ctx = canvas.getContext('2d');
+
+            // 決定的擬似乱数
+            let seed = 4242;
+            const rand = () => {
+                seed = (seed * 16807) % 2147483647;
+                return (seed - 1) / 2147483646;
+            };
+
+            // UV座標系: u=[0,1] が Z方向(-1..+1), v=[0,1] が Y方向(0..1)
+            const cx = size * 0.5;
+            const cy = size * 0.96; // 底面（v=0 → canvas下端）の中心に芯
+
+            // ベース：葉の隙間の暗い黄緑影（コントラストを高め、層の立体感を際立たせる）
+            const bgGrad = ctx.createRadialGradient(cx, cy, 30, cx, cy, size * 0.98);
+            bgGrad.addColorStop(0.0, '#c8d99a');
+            bgGrad.addColorStop(0.45, '#8bb55a');
+            bgGrad.addColorStop(0.85, '#4b7e2d');
+            bgGrad.addColorStop(1.0, '#2f5a1c');
+            ctx.fillStyle = bgGrad;
+            ctx.fillRect(0, 0, size, size);
+
+            // 外側から内側へ向かって幾重にも不規則にうねる葉の層を描画
+            const layers = [];
+            let curR = size * 0.95;
+            let layerIdx = 0;
+            while (curR > 26) {
+                const gap = 8.5 + rand() * 8.0; // 層の間隔に不規則さを持たせる
+                layers.push({
+                    r: curR,
+                    phase1: rand() * Math.PI * 2,
+                    phase2: rand() * Math.PI * 2,
+                    phase3: rand() * Math.PI * 2,
+                    freq1: 5 + Math.floor(rand() * 5),
+                    freq2: 11 + Math.floor(rand() * 8),
+                    freq3: 21 + Math.floor(rand() * 10),
+                    amp: 5.5 + rand() * 9.5,
+                    thickness: 5.5 + rand() * 5.0,
+                    skew: (rand() - 0.5) * 14, // わずかな左右の非対称性
+                    idx: layerIdx++
+                });
+                curR -= gap;
+            }
+
+            layers.forEach(layer => {
+                const t = layer.r / (size * 0.95); // 1=最外層, 0=芯付近
+
+                // 外側は鮮やかな黄緑〜緑、内側は淡い黄緑〜クリーム色〜白
+                const rCol = Math.min(255, Math.floor(248 - Math.pow(t, 1.15) * 162 + (rand() - 0.5) * 14));
+                const gCol = Math.min(255, Math.floor(252 - Math.pow(t, 1.2) * 86 + (rand() - 0.5) * 12));
+                const bCol = Math.min(255, Math.floor(224 - Math.pow(t, 1.05) * 168 + (rand() - 0.5) * 14));
+
+                const traceLayerPath = () => {
+                    ctx.beginPath();
+                    let started = false;
+                    for (let a = Math.PI - 0.04; a <= Math.PI * 2 + 0.04; a += 0.025) {
+                        // 複合正弦波による不規則なうねり・折れ曲がり
+                        const wave =
+                            Math.sin(a * layer.freq1 + layer.phase1) * layer.amp * (0.4 + 0.6 * t) +
+                            Math.cos(a * layer.freq2 + layer.phase2) * (layer.amp * 0.48) +
+                            Math.sin(a * layer.freq3 + layer.phase3) * (layer.amp * 0.22);
+
+                        // 芯から上方へ包み込むようなやや縦長の楕円形状
+                        const rx = layer.r * 0.52 + wave * 0.85;
+                        const ry = layer.r * 0.95 + wave;
+                        const px = cx + layer.skew * (1 - t) + Math.cos(a) * rx;
+                        const py = cy + Math.sin(a) * ry;
+
+                        if (!started) {
+                            ctx.moveTo(px, py);
+                            started = true;
+                        } else {
+                            ctx.lineTo(px, py);
+                        }
+                    }
+                };
+
+                // 1. 葉と葉の間の暗い隙間・落ち影
+                traceLayerPath();
+                ctx.strokeStyle = `rgba(28, 62, 16, ${0.42 + t * 0.25})`;
+                ctx.lineWidth = layer.thickness + 4.8;
+                ctx.lineCap = 'round';
+                ctx.lineJoin = 'round';
+                ctx.stroke();
+
+                // 2. 葉の断面本体（瑞々しい黄緑〜白クリーム）
+                traceLayerPath();
+                ctx.strokeStyle = `rgb(${rCol},${gCol},${bCol})`;
+                ctx.lineWidth = layer.thickness;
+                ctx.stroke();
+
+                // 3. 断面中央の瑞々しいハイライト筋（立体的な厚み表現）
+                traceLayerPath();
+                ctx.strokeStyle = `rgba(255, 255, 240, ${0.38 - t * 0.12})`;
+                ctx.lineWidth = Math.max(1.2, layer.thickness * 0.34);
+                ctx.stroke();
+
+                // 4. 層をわずかに引き締めるエッジ輪郭
+                traceLayerPath();
+                ctx.strokeStyle = `rgba(52, 96, 28, ${0.28 + t * 0.18})`;
+                ctx.lineWidth = 1.4;
+                ctx.stroke();
+            });
+
+            // 根元・底面の中心から扇状・円錐状に伸びる「白い芯（軸）」
+            const corePath = () => {
+                ctx.beginPath();
+                ctx.moveTo(cx - 54, cy + 8);
+                ctx.quadraticCurveTo(cx - 48, cy - 95, cx - 22, cy - 165);
+                ctx.quadraticCurveTo(cx, cy - 188, cx + 24, cy - 162);
+                ctx.quadraticCurveTo(cx + 50, cy - 90, cx + 56, cy + 8);
+                ctx.closePath();
+            };
+
+            // 芯の周囲の影
+            corePath();
+            ctx.fillStyle = 'rgba(72, 118, 36, 0.35)';
+            ctx.lineWidth = 8;
+            ctx.strokeStyle = 'rgba(65, 110, 32, 0.3)';
+            ctx.stroke();
+            ctx.fill();
+
+            // 芯本体（白〜淡いクリームグラデーション）
+            const coreGrad = ctx.createRadialGradient(cx, cy - 45, 6, cx, cy - 40, 145);
+            coreGrad.addColorStop(0.0, '#ffffff');
+            coreGrad.addColorStop(0.5, '#f6f9e4');
+            coreGrad.addColorStop(0.85, '#e2efc1');
+            coreGrad.addColorStop(1.0, 'rgba(205, 228, 160, 0)');
+            corePath();
+            ctx.fillStyle = coreGrad;
+            ctx.fill();
+
+            // 芯から左右・上方へと分枝していく葉の脈
+            for (let i = 0; i < 16; i++) {
+                const startY = cy - 10 - i * 9.5;
+                const side = (i % 2 === 0) ? -1 : 1;
+                const len = 65 + rand() * 145;
+                const ang = side === -1
+                    ? (-Math.PI * 0.62 - (rand() - 0.3) * 0.45)
+                    : (-Math.PI * 0.38 + (rand() - 0.3) * 0.45);
+                const ex = cx + Math.cos(ang) * len;
+                const ey = startY + Math.sin(ang) * len;
+                const cpx = cx + Math.cos(ang) * len * 0.48 + (rand() - 0.5) * 18;
+                const cpy = startY + Math.sin(ang) * len * 0.48 - 12;
+
+                ctx.strokeStyle = 'rgba(255, 255, 240, 0.62)';
+                ctx.lineWidth = Math.max(1.2, 4.2 - i * 0.18);
+                ctx.lineCap = 'round';
+                ctx.beginPath();
+                ctx.moveTo(cx + side * 6, startY);
+                ctx.quadraticCurveTo(cpx, cpy, ex, ey);
+                ctx.stroke();
+            }
+
+            // 断面全体のわずかな瑞々しい粒子ノイズ
+            for (let i = 0; i < 240; i++) {
+                const px = rand() * size;
+                const py = rand() * size;
+                const r = 1 + rand() * 2.5;
+                ctx.fillStyle = rand() > 0.5 ? 'rgba(255,255,245,0.12)' : 'rgba(40,85,22,0.10)';
+                ctx.beginPath();
+                ctx.arc(px, py, r, 0, Math.PI * 2);
+                ctx.fill();
+            }
+
+            const tex = new THREE.CanvasTexture(canvas);
+            tex.colorSpace = THREE.SRGBColorSpace;
+            tex.needsUpdate = true;
+            return tex;
+        }
+
+        // 木目テクスチャ（まな板＆包丁の柄）
+        function createWoodTexture(baseColor, grainColor, withScratches = false) {
+            const size = 512;
+            const canvas = document.createElement('canvas');
+            canvas.width = size; canvas.height = size;
+            const ctx = canvas.getContext('2d');
+            ctx.fillStyle = baseColor;
+            ctx.fillRect(0, 0, size, size);
+
+            for (let i = 0; i < 160; i++) {
+                ctx.strokeStyle = grainColor;
+                ctx.globalAlpha = 0.08 + Math.random() * 0.16;
+                ctx.lineWidth = 1 + Math.random() * 4;
+                const y = Math.random() * size;
+                ctx.beginPath();
+                ctx.moveTo(0, y);
+                ctx.bezierCurveTo(
+                    size * 0.33, y + (Math.random() - 0.5) * 18,
+                    size * 0.66, y + (Math.random() - 0.5) * 18,
+                    size, y + (Math.random() - 0.5) * 12
+                );
+                ctx.stroke();
+            }
+            ctx.globalAlpha = 1;
+
+            if (withScratches) {
+                // 使い込まれた包丁傷（縦方向にうっすら無数に）
+                for (let i = 0; i < 280; i++) {
+                    const x = 90 + Math.random() * (size - 180);
+                    const y = 80 + Math.random() * (size - 160);
+                    const len = 45 + Math.random() * 150;
+                    ctx.strokeStyle = Math.random() > 0.5 ? 'rgba(90, 58, 30, 0.28)' : 'rgba(255, 240, 218, 0.22)';
+                    ctx.lineWidth = 0.8 + Math.random() * 1.2;
+                    ctx.beginPath();
+                    ctx.moveTo(x, y - len / 2);
+                    ctx.lineTo(x + (Math.random() - 0.5) * 5, y + len / 2);
+                    ctx.stroke();
+                }
+            }
+            const tex = new THREE.CanvasTexture(canvas);
+            tex.colorSpace = THREE.SRGBColorSpace;
+            tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+            return tex;
+        }
+
+        function createTileTexture() {
+            const size = 256;
+            const canvas = document.createElement('canvas');
+            canvas.width = size; canvas.height = size;
+            const ctx = canvas.getContext('2d');
+            ctx.fillStyle = '#dce7eb';
+            ctx.fillRect(0, 0, size, size);
+            ctx.strokeStyle = '#b4c6cd';
+            ctx.lineWidth = 4;
+            for (let x = 0; x <= size; x += 64) {
+                ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, size); ctx.stroke();
+            }
+            for (let y = 0; y <= size; y += 64) {
+                ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(size, y); ctx.stroke();
+            }
+            const tex = new THREE.CanvasTexture(canvas);
+            tex.colorSpace = THREE.SRGBColorSpace;
+            tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+            tex.repeat.set(8, 4);
+            return tex;
+        }
+
+        function createBeltTexture() {
+            const size = 256;
+            const canvas = document.createElement('canvas');
+            canvas.width = size; canvas.height = size;
+            const ctx = canvas.getContext('2d');
+            ctx.fillStyle = '#2d4550';
+            ctx.fillRect(0, 0, size, size);
+            ctx.fillStyle = '#3a5966';
+            for (let x = 0; x < size; x += 32) {
+                ctx.fillRect(x, 0, 12, size);
+            }
+            const tex = new THREE.CanvasTexture(canvas);
+            tex.colorSpace = THREE.SRGBColorSpace;
+            tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+            tex.repeat.set(6, 1);
+            return tex;
+        }
+
+        // ==========================================
+        // 動的半球スライスジオメトリ生成関数（コア実装）
+        // 半球 (x^2 + y^2 + z^2 <= R^2, y >= 0) を
+        // x ∈ [xMin, xMax] の区間で切り取った閉じたソリッドメッシュを生成
+        // マテリアルインデックス: 0=外皮, 1=左断面(-X), 2=右断面(+X), 3=底面(-Y)
+        // ==========================================
+        function createCabbageSliceGeometry(radius, xMin, xMax, xSegs = 6, arcSegs = 22) {
+            const positions = [];
+            const normals = [];
+            const uvs = [];
+            const indices = [];
+            const groups = [];
+
+            const addVertex = (x, y, z, nx, ny, nz, u, v) => {
+                positions.push(x, y, z);
+                normals.push(nx, ny, nz);
+                uvs.push(u, v);
+                return (positions.length / 3) - 1;
+            };
+
+            // キャベツらしい微細な凹凸ノイズ
+            const surfaceBump = (x, y, z) => {
+                return Math.sin(x * 7.2 + z * 5.8) * Math.cos(y * 8.1) * 0.025
+                     + Math.sin(z * 13.0 - x * 9.5) * 0.012;
+            };
+
+            // 1. 外皮（球面部分: materialIndex = 0）
+            const outerStart = indices.length;
+            const grid = [];
+
+            for (let ix = 0; ix <= xSegs; ix++) {
+                const tx = ix / xSegs;
+                const x = xMin + (xMax - xMin) * tx;
+                const r = Math.sqrt(Math.max(0.0001, radius * radius - x * x));
+                const row = [];
+                for (let ia = 0; ia <= arcSegs; ia++) {
+                    const ta = ia / arcSegs;
+                    const angle = ta * Math.PI; // 0 (+Z) → PI/2 (+Y) → PI (-Z)
+                    const z0 = Math.cos(angle) * r;
+                    const y0 = Math.sin(angle) * r;
+                    const bump = (ia === 0 || ia === arcSegs) ? 0 : surfaceBump(x, y0, z0);
+                    const px = x;
+                    const py = y0 * (1 + bump);
+                    const pz = z0 * (1 + bump);
+                    const len = Math.sqrt(px * px + py * py + pz * pz) || 1;
+                    const u = (x / radius) * 0.5 + 0.5;
+                    const v = 1 - Math.sin(angle);
+                    row.push(addVertex(px, py, pz, px / len, py / len, pz / len, u, v));
+                }
+                grid.push(row);
+            }
+
+            for (let ix = 0; ix < xSegs; ix++) {
+                for (let ia = 0; ia < arcSegs; ia++) {
+                    const a = grid[ix][ia];
+                    const b = grid[ix + 1][ia];
+                    const c = grid[ix + 1][ia + 1];
+                    const d = grid[ix][ia + 1];
+                    indices.push(a, b, d);
+                    indices.push(b, c, d);
+                }
+            }
+            groups.push({ start: outerStart, count: indices.length - outerStart, materialIndex: 0 });
+
+            // 2. 左切断面 (x = xMin, 法線 -X: materialIndex = 1)
+            // カメラ(+Z付近)から -X 面を見た際、y増加方向(上)とz減少方向(奥)の外積は -X 向きになるため、
+            // 外向き法線 (-1, 0, 0) に一致するよう反時計回り(CCW)でインデックスを登録する
+            const leftStart = indices.length;
+            const rLeft = Math.max(0.0005, Math.sqrt(Math.max(0.0, radius * radius - xMin * xMin)));
+            const leftCenter = addVertex(xMin, 0, 0, -1, 0, 0, 0.5, 0.0);
+            const leftRing = [];
+            for (let ia = 0; ia <= arcSegs; ia++) {
+                const ta = ia / arcSegs;
+                const angle = ta * Math.PI;
+                const z = Math.cos(angle) * rLeft;
+                const y = Math.sin(angle) * rLeft;
+                const u = 0.5 + (z / (radius * 2));
+                const v = y / radius;
+                leftRing.push(addVertex(xMin, y, z, -1, 0, 0, u, v));
+            }
+            for (let ia = 0; ia < arcSegs; ia++) {
+                indices.push(leftCenter, leftRing[ia], leftRing[ia + 1]);
+            }
+            groups.push({ start: leftStart, count: indices.length - leftStart, materialIndex: 1 });
+
+            // 3. 右切断面 (x = xMax, 法線 +X: materialIndex = 2)
+            // 外向き法線 (+1, 0, 0) に一致するようインデックスを登録する
+            const rightStart = indices.length;
+            const rRight = Math.max(0.0005, Math.sqrt(Math.max(0.0, radius * radius - xMax * xMax)));
+            const rightCenter = addVertex(xMax, 0, 0, 1, 0, 0, 0.5, 0.0);
+            const rightRing = [];
+            for (let ia = 0; ia <= arcSegs; ia++) {
+                const ta = ia / arcSegs;
+                const angle = ta * Math.PI;
+                const z = Math.cos(angle) * rRight;
+                const y = Math.sin(angle) * rRight;
+                const u = 0.5 + (z / (radius * 2));
+                const v = y / radius;
+                rightRing.push(addVertex(xMax, y, z, 1, 0, 0, u, v));
+            }
+            for (let ia = 0; ia < arcSegs; ia++) {
+                indices.push(rightCenter, rightRing[ia + 1], rightRing[ia]);
+            }
+            groups.push({ start: rightStart, count: indices.length - rightStart, materialIndex: 2 });
+
+            // 4. 底面 (y = 0, 法線 -Y: materialIndex = 3)
+            const bottomStart = indices.length;
+            const bFront = [];
+            const bBack = [];
+            for (let ix = 0; ix <= xSegs; ix++) {
+                const tx = ix / xSegs;
+                const x = xMin + (xMax - xMin) * tx;
+                const r = Math.sqrt(Math.max(0.0001, radius * radius - x * x));
+                bFront.push(addVertex(x, 0, r, 0, -1, 0, (x / radius) * 0.5 + 0.5, 0.0));
+                bBack.push(addVertex(x, 0, -r, 0, -1, 0, (x / radius) * 0.5 + 0.5, 1.0));
+            }
+            for (let ix = 0; ix < xSegs; ix++) {
+                indices.push(bFront[ix], bBack[ix], bFront[ix + 1]);
+                indices.push(bBack[ix], bBack[ix + 1], bFront[ix + 1]);
+            }
+            groups.push({ start: bottomStart, count: indices.length - bottomStart, materialIndex: 3 });
+
+            const geo = new THREE.BufferGeometry();
+            geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+            geo.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
+            geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+            geo.setIndex(indices);
+            groups.forEach(g => {
+                if (g.count > 0) {
+                    geo.addGroup(g.start, g.count, g.materialIndex);
+                }
+            });
+            return geo;
+        }
+
+        // ==========================================
+        // Three.js シーン構築
+        // ==========================================
+        const container = document.getElementById('canvas-container');
+        const scene = new THREE.Scene();
+        scene.background = new THREE.Color('#c8dce2');
+        scene.fog = new THREE.Fog('#c8dce2', 12, 28);
+
+        const camera = new THREE.PerspectiveCamera(44, window.innerWidth / window.innerHeight, 0.1, 100);
+        const baseCamPos = new THREE.Vector3(0, 3.6, 5.1);
+        camera.position.copy(baseCamPos);
+        camera.lookAt(0, 0.4, 0.0);
+
+        const renderer = new THREE.WebGLRenderer({ antialias: true });
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+        renderer.shadowMap.enabled = true;
+        renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+        renderer.toneMapping = THREE.ACESFilmicToneMapping;
+        renderer.toneMappingExposure = 1.08;
+        container.appendChild(renderer.domElement);
+
+        // 照明（明るい工場作業灯＋柔らかな影）
+        const hemiLight = new THREE.HemisphereLight(0xf6fcff, 0x7a8f85, 1.0);
+        scene.add(hemiLight);
+
+        const dirLight = new THREE.DirectionalLight(0xffffff, 1.2);
+        dirLight.position.set(4.5, 9, 5.5);
+        dirLight.castShadow = true;
+        dirLight.shadow.mapSize.width = 2048;
+        dirLight.shadow.mapSize.height = 2048;
+        dirLight.shadow.camera.near = 1;
+        dirLight.shadow.camera.far = 25;
+        dirLight.shadow.camera.left = -7;
+        dirLight.shadow.camera.right = 7;
+        dirLight.shadow.camera.top = 7;
+        dirLight.shadow.camera.bottom = -7;
+        dirLight.shadow.bias = -0.0005;
+        scene.add(dirLight);
+
+        const rimLight = new THREE.DirectionalLight(0xbce8ff, 0.6);
+        rimLight.position.set(-5, 4, -5);
+        scene.add(rimLight);
+
+        // テクスチャ準備
+        const cabOuterTex = createCabbageOuterTextures();
+        const cabCutTex = createCabbageCutTexture();
+        const boardWoodTex = createWoodTexture('#cfa372', '#8f6234', true);
+        const handleWoodTex = createWoodTexture('#6e4226', '#331c0e', false);
+        const tileTex = createTileTexture();
+        const beltTex = createBeltTexture();
+
+        // 工場のタイル壁
+        const wallMesh = new THREE.Mesh(
+            new THREE.PlaneGeometry(34, 16),
+            new THREE.MeshStandardMaterial({ map: tileTex, roughness: 0.45, metalness: 0.05 })
+        );
+        wallMesh.position.set(0, 4.5, -5.5);
+        wallMesh.receiveShadow = true;
+        scene.add(wallMesh);
+
+        // ステンレス製作業台
+        const tableMesh = new THREE.Mesh(
+            new THREE.BoxGeometry(24, 0.5, 5.5),
+            new THREE.MeshStandardMaterial({ color: 0xcbd5dc, metalness: 0.72, roughness: 0.32 })
+        );
+        tableMesh.position.set(0, -0.55, 0);
+        tableMesh.receiveShadow = true;
+        scene.add(tableMesh);
+
+        // ベルトコンベア
+        const beltMat = new THREE.MeshStandardMaterial({ map: beltTex, roughness: 0.75, metalness: 0.1 });
+        const beltLeft = new THREE.Mesh(new THREE.BoxGeometry(8, 0.12, 2.5), beltMat);
+        beltLeft.position.set(-6.5, -0.24, 0);
+        beltLeft.receiveShadow = true;
+        scene.add(beltLeft);
+
+        const beltRight = new THREE.Mesh(new THREE.BoxGeometry(8, 0.12, 2.5), beltMat);
+        beltRight.position.set(6.5, -0.24, 0);
+        beltRight.receiveShadow = true;
+        scene.add(beltRight);
+
+        const railMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.85, roughness: 0.25 });
+        [-1.32, 1.32].forEach(zPos => {
+            const rail = new THREE.Mesh(new THREE.BoxGeometry(22, 0.26, 0.14), railMat);
+            rail.position.set(0, -0.17, zPos);
+            rail.castShadow = true;
+            rail.receiveShadow = true;
+            scene.add(rail);
+        });
+
+        // 木製まな板（底面 y=0 がちょうどまな板の上面に一致するように配置）
+        const boardMesh = new THREE.Mesh(
+            new THREE.BoxGeometry(4.8, 0.24, 2.8),
+            new THREE.MeshStandardMaterial({ map: boardWoodTex, roughness: 0.68, metalness: 0.02 })
+        );
+        boardMesh.position.set(0, -0.12, 0);
+        boardMesh.castShadow = true;
+        boardMesh.receiveShadow = true;
+        scene.add(boardMesh);
+
+        // ==========================================
+        // 包丁（三徳/牛刀風・高メタルネス刃＋木目柄＋リベット）
+        // ==========================================
+        const knifeGroup = new THREE.Group();
+        scene.add(knifeGroup);
+
+        const bladeMesh = new THREE.Mesh(
+            new THREE.BoxGeometry(0.042, 0.88, 2.3),
+            new THREE.MeshStandardMaterial({ color: 0xecf3f8, metalness: 0.96, roughness: 0.13 })
+        );
+        bladeMesh.position.set(0, 0.44, -0.1);
+        bladeMesh.castShadow = true;
+        knifeGroup.add(bladeMesh);
+
+        // 刃先の光るエッジ
+        const edgeMesh = new THREE.Mesh(
+            new THREE.BoxGeometry(0.014, 0.055, 2.3),
+            new THREE.MeshStandardMaterial({ color: 0xffffff, metalness: 1.0, roughness: 0.05 })
+        );
+        edgeMesh.position.set(0, 0.01, -0.1);
+        knifeGroup.add(edgeMesh);
+
+        // 口金（ボルスター）
+        const bolsterMesh = new THREE.Mesh(
+            new THREE.BoxGeometry(0.16, 0.28, 0.22),
+            new THREE.MeshStandardMaterial({ color: 0xd0d7de, metalness: 0.9, roughness: 0.2 })
+        );
+        bolsterMesh.position.set(0, 0.72, 1.12);
+        bolsterMesh.castShadow = true;
+        knifeGroup.add(bolsterMesh);
+
+        // 木目の持ち手
+        const handleMesh = new THREE.Mesh(
+            new THREE.BoxGeometry(0.18, 0.26, 1.15),
+            new THREE.MeshStandardMaterial({ map: handleWoodTex, roughness: 0.55, metalness: 0.05 })
+        );
+        handleMesh.position.set(0, 0.73, 1.8);
+        handleMesh.castShadow = true;
+        knifeGroup.add(handleMesh);
+
+        const rivetMat = new THREE.MeshStandardMaterial({ color: 0xf1f5f9, metalness: 0.95, roughness: 0.15 });
+        [1.44, 1.8, 2.16].forEach(rz => {
+            const rivet = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.2, 12), rivetMat);
+            rivet.rotation.z = Math.PI / 2;
+            rivet.position.set(0, 0.73, rz);
+            knifeGroup.add(rivet);
+        });
+
+        const KNIFE_START_X = -1.35;
+        const KNIFE_END_X = 1.35;
+        const KNIFE_UP_Y = 1.5;
+        const KNIFE_DOWN_Y = 0.0;
+        knifeGroup.position.set(KNIFE_START_X, KNIFE_UP_Y, 0.12);
+
+        // ==========================================
+        // キャベツの動的スライス管理
+        // ==========================================
+        const CABBAGE_RADIUS = 1.12;
+        const cabbageMaterials = [
+            new THREE.MeshStandardMaterial({ map: cabOuterTex.map, bumpMap: cabOuterTex.bumpMap, bumpScale: 0.08, roughness: 0.62, metalness: 0.02, side: THREE.DoubleSide }), // 0: 外皮
+            new THREE.MeshStandardMaterial({ map: cabCutTex, roughness: 0.45, metalness: 0.02, side: THREE.DoubleSide }), // 1: 左断面
+            new THREE.MeshStandardMaterial({ map: cabCutTex, roughness: 0.45, metalness: 0.02, side: THREE.DoubleSide }), // 2: 右断面
+            new THREE.MeshStandardMaterial({ color: 0xe6f2c7, roughness: 0.7, metalness: 0.0, side: THREE.DoubleSide }) // 3: 底面
+        ];
+
+        const activeCabbageGroup = new THREE.Group();
+        scene.add(activeCabbageGroup);
+        let slices = []; // { xMin, xMax, mesh, offsetX, offsetY, rotZ, vy, targetRotZ, targetOffsetX }
+
+        function disposeCabbageMeshes() {
+            slices.forEach(s => {
+                if (s.mesh) {
+                    activeCabbageGroup.remove(s.mesh);
+                    s.mesh.geometry.dispose();
+                }
+            });
+            slices = [];
+        }
+
+        function resetCabbage() {
+            disposeCabbageMeshes();
+            const geo = createCabbageSliceGeometry(CABBAGE_RADIUS, -CABBAGE_RADIUS, CABBAGE_RADIUS, 16, 26);
+            const mesh = new THREE.Mesh(geo, cabbageMaterials);
+            mesh.castShadow = true;
+            mesh.receiveShadow = true;
+            activeCabbageGroup.add(mesh);
+            slices.push({
+                xMin: -CABBAGE_RADIUS,
+                xMax: CABBAGE_RADIUS,
+                mesh,
+                offsetX: 0,
+                offsetY: 0,
+                rotZ: 0,
+                vy: 0,
+                targetRotZ: 0,
+                targetOffsetX: 0
+            });
+        }
+
+        // 指定した X 座標で該当スライスを動的に2分割する
+        function sliceCabbageAt(cutX) {
+            const MIN_THICKNESS = 0.032; // これより薄い切片は千切りパーティクルとして弾けさせる
+            let didCut = false;
+
+            for (let i = 0; i < slices.length; i++) {
+                const s = slices[i];
+                if (cutX > s.xMin + 0.008 && cutX < s.xMax - 0.008) {
+                    didCut = true;
+                    const leftW = cutX - s.xMin;
+                    const rightW = s.xMax - cutX;
+
+                    // 元のメッシュを破棄
+                    activeCabbageGroup.remove(s.mesh);
+                    s.mesh.geometry.dispose();
+
+                    const newPieces = [];
+
+                    // 左側の切片
+                    if (leftW >= MIN_THICKNESS) {
+                        const geoL = createCabbageSliceGeometry(CABBAGE_RADIUS, s.xMin, cutX, Math.max(2, Math.round(leftW * 6)), 24);
+                        const meshL = new THREE.Mesh(geoL, cabbageMaterials);
+                        meshL.castShadow = true;
+                        meshL.receiveShadow = true;
+                        activeCabbageGroup.add(meshL);
+                        newPieces.push({
+                            xMin: s.xMin,
+                            xMax: cutX,
+                            mesh: meshL,
+                            offsetX: s.offsetX - 0.04,
+                            offsetY: 0.04,
+                            rotZ: s.rotZ,
+                            vy: 1.4,
+                            targetRotZ: s.rotZ + (0.04 + Math.random() * 0.06), // 左に少し傾く
+                            targetOffsetX: s.offsetX - 0.075 - Math.random() * 0.04
+                        });
+                    } else {
+                        spawnCabbageParticles(cutX, 6);
+                    }
+
+                    // 右側の切片
+                    if (rightW >= MIN_THICKNESS) {
+                        const geoR = createCabbageSliceGeometry(CABBAGE_RADIUS, cutX, s.xMax, Math.max(2, Math.round(rightW * 6)), 24);
+                        const meshR = new THREE.Mesh(geoR, cabbageMaterials);
+                        meshR.castShadow = true;
+                        meshR.receiveShadow = true;
+                        activeCabbageGroup.add(meshR);
+                        newPieces.push({
+                            xMin: cutX,
+                            xMax: s.xMax,
+                            mesh: meshR,
+                            offsetX: s.offsetX + 0.015,
+                            offsetY: 0.02,
+                            rotZ: s.rotZ,
+                            vy: 0.6,
+                            targetRotZ: 0,
+                            targetOffsetX: s.offsetX + 0.015
+                        });
+                    } else {
+                        spawnCabbageParticles(cutX, 6);
+                    }
+
+                    slices.splice(i, 1, ...newPieces);
+                    break;
+                }
+            }
+            return didCut;
+        }
+
+        // ==========================================
+        // パーティクル（飛び散る千切りキャベツ片）
+        // ==========================================
+        const particles = [];
+        const particleGeo = new THREE.BoxGeometry(0.06, 0.022, 0.22);
+        const particleMats = [
+            new THREE.MeshStandardMaterial({ color: 0xeef9ce, roughness: 0.5 }),
+            new THREE.MeshStandardMaterial({ color: 0x9de060, roughness: 0.5 }),
+            new THREE.MeshStandardMaterial({ color: 0x62b53c, roughness: 0.5 })
+        ];
+
+        function spawnCabbageParticles(x, amount = 8) {
+            for (let i = 0; i < amount; i++) {
+                const mat = particleMats[Math.floor(Math.random() * particleMats.length)];
+                const p = new THREE.Mesh(particleGeo, mat);
+                p.position.set(x + (Math.random() - 0.5) * 0.1, 0.35 + Math.random() * 0.5, (Math.random() - 0.5) * 1.15);
+                p.rotation.set(Math.random() * 3, Math.random() * 3, Math.random() * 3);
+                scene.add(p);
+                particles.push({
+                    mesh: p,
+                    vx: (Math.random() - 0.5) * 2.8,
+                    vy: 1.5 + Math.random() * 2.5,
+                    vz: (Math.random() - 0.5) * 2.5,
+                    life: 0.55 + Math.random() * 0.25
+                });
+            }
+        }
+
+        // ==========================================
+        // ゲーム状態 & UI（完全エンドレス）
+        // ==========================================
+        const SLIDE_DURATION = 2.0;
+        let gameState = 'title'; // 'title', 'sliding', 'shipping', 'arriving'
+        let totalMoney = 0;
+        let roundCuts = 0;
+        let completedRounds = 0;
+
+        let slideElapsed = 0;
+        let transElapsed = 0;
+        let knifeChopAnim = 0;
+        let shakeIntensity = 0;
+
+        const elTotalMoney = document.getElementById('total-money');
+        const elShiftInfo = document.getElementById('shift-info');
+        const elCutCount = document.getElementById('cut-count');
+        const elCutBadge = document.getElementById('cut-badge');
+        const elRankLabel = document.getElementById('rank-label');
+        const elEstPrice = document.getElementById('est-price');
+        const elSlideGauge = document.getElementById('slide-gauge');
+        const elCutMarks = document.getElementById('cut-marks');
+        const elTimeText = document.getElementById('time-text');
+        const elPhaseText = document.getElementById('phase-text');
+        const elPopupContainer = document.getElementById('popup-container');
+        const titleScreen = document.getElementById('title-screen');
+
+        function getRank(cuts) {
+            if (cuts >= 18) return { name: '匠の千切り', color: '#f43f5e' };
+            if (cuts >= 12) return { name: '極細千切り', color: '#f59e0b' };
+            if (cuts >= 6)  return { name: '千切り', color: '#10b981' };
+            return { name: '荒切り', color: '#a3e635' };
+        }
+
+        function calcPrice(cuts) {
+            if (cuts <= 0) return 50;
+            return Math.floor(80 * Math.pow(1.24, cuts) + cuts * 25);
+        }
+
+        function showPopup(text, colorClass = 'text-amber-300') {
+            const div = document.createElement('div');
+            div.className = `pop-text absolute left-1/2 top-1/2 text-3xl sm:text-4xl font-black whitespace-nowrap ${colorClass}`;
+            div.textContent = text;
+            elPopupContainer.appendChild(div);
+            setTimeout(() => div.remove(), 1180);
+        }
+
+        function addCutMark(progress) {
+            const mark = document.createElement('div');
+            mark.className = 'absolute top-0 bottom-0 w-1 bg-white shadow-[0_0_4px_#000]';
+            mark.style.left = `${progress * 100}%`;
+            elCutMarks.appendChild(mark);
+        }
+
+        function updateUI() {
+            elTotalMoney.textContent = `¥${totalMoney.toLocaleString()}`;
+            elShiftInfo.textContent = `出荷: ${completedRounds} 玉`;
+            elCutCount.textContent = roundCuts;
+            const rank = getRank(roundCuts);
+            elRankLabel.textContent = rank.name;
+            elRankLabel.style.color = rank.color;
+            elEstPrice.textContent = `予想 ¥${calcPrice(roundCuts).toLocaleString()}`;
+        }
+
+        function startEndlessGame() {
+            sfx.init();
+            totalMoney = 0;
+            completedRounds = 0;
+            titleScreen.classList.add('hidden');
+            startNewRound();
+        }
+
+        function startNewRound() {
+            roundCuts = 0;
+            slideElapsed = 0;
+            knifeChopAnim = 0;
+            elCutMarks.innerHTML = '';
+            resetCabbage();
+            activeCabbageGroup.position.set(0, 0, 0);
+            knifeGroup.position.set(KNIFE_START_X, KNIFE_UP_Y, 0.12);
+            gameState = 'sliding';
+            elPhaseText.textContent = 'スライド中！連打！';
+            sfx.playSlideIn();
+            updateUI();
+        }
+
+        function performChop() {
+            if (gameState !== 'sliding') return;
+            sfx.init();
+            const currentKnifeX = knifeGroup.position.x;
+            const progress = Math.min(slideElapsed / SLIDE_DURATION, 1.0);
+
+            roundCuts++;
+            knifeChopAnim = 1.0;
+            shakeIntensity = 0.095;
+
+            sliceCabbageAt(currentKnifeX);
+            spawnCabbageParticles(currentKnifeX, 8);
+            addCutMark(progress);
+            sfx.playChop(roundCuts);
+
+            elCutBadge.classList.remove('cut-flash');
+            void elCutBadge.offsetWidth;
+            elCutBadge.classList.add('cut-flash');
+            updateUI();
+        }
+
+        function finishRoundAndCashOut() {
+            gameState = 'shipping';
+            transElapsed = 0;
+            completedRounds++;
+            const price = calcPrice(roundCuts);
+            totalMoney += price;
+            const rank = getRank(roundCuts);
+
+            sfx.playCash();
+            showPopup(`+¥${price.toLocaleString()} (${rank.name})`, 'text-amber-300');
+            elPhaseText.textContent = '出荷・換金中...';
+            updateUI();
+        }
+
+        // 入力イベント
+        document.getElementById('start-btn').addEventListener('click', (e) => {
+            e.stopPropagation();
+            startEndlessGame();
+        });
+        document.getElementById('mute-btn').addEventListener('click', (e) => {
+            e.stopPropagation();
+            const isMuted = sfx.toggleMute();
+            e.target.textContent = isMuted ? '🔇' : '🔊';
+        });
+        window.addEventListener('pointerdown', (e) => {
+            if (e.target.closest('button')) return;
+            if (gameState === 'sliding') performChop();
+        });
+        window.addEventListener('keydown', (e) => {
+            if (e.code === 'Space' && !e.repeat) {
+                e.preventDefault();
+                if (gameState === 'sliding') performChop();
+            }
+        });
+        window.addEventListener('resize', () => {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        });
+
+        // ==========================================
+        // メインループ
+        // ==========================================
+        let lastTime = performance.now();
+        resetCabbage();
+
+        function animate(now) {
+            requestAnimationFrame(animate);
+            const dt = Math.min((now - lastTime) / 1000, 0.05);
+            lastTime = now;
+
+            // コンベアのスクロール
+            beltTex.offset.x -= dt * 0.9;
+
+            if (gameState === 'sliding') {
+                slideElapsed += dt;
+                const progress = Math.min(slideElapsed / SLIDE_DURATION, 1.0);
+                knifeGroup.position.x = KNIFE_START_X + (KNIFE_END_X - KNIFE_START_X) * progress;
+                elSlideGauge.style.width = `${progress * 100}%`;
+                elTimeText.textContent = `${Math.max(0, SLIDE_DURATION - slideElapsed).toFixed(2)}s`;
+
+                if (progress >= 1.0) {
+                    finishRoundAndCashOut();
+                }
+            } else if (gameState === 'shipping') {
+                transElapsed += dt;
+                activeCabbageGroup.position.x = transElapsed * 11.5;
+                const backProg = Math.min(transElapsed / 0.45, 1.0);
+                knifeGroup.position.x = KNIFE_END_X + (KNIFE_START_X - KNIFE_END_X) * backProg;
+                if (transElapsed >= 0.5) {
+                    // 次の新しいキャベツを左から搬入開始
+                    roundCuts = 0;
+                    elCutMarks.innerHTML = '';
+                    resetCabbage();
+                    activeCabbageGroup.position.set(-5.8, 0, 0);
+                    gameState = 'arriving';
+                    transElapsed = 0;
+                    elPhaseText.textContent = '次のキャベツ搬入中...';
+                    sfx.playSlideIn();
+                }
+            } else if (gameState === 'arriving') {
+                transElapsed += dt;
+                const prog = Math.min(transElapsed / 0.28, 1.0);
+                const ease = 1 - Math.pow(1 - prog, 3);
+                activeCabbageGroup.position.x = -5.8 * (1 - ease);
+                if (prog >= 1.0) {
+                    activeCabbageGroup.position.x = 0;
+                    slideElapsed = 0;
+                    gameState = 'sliding';
+                    elPhaseText.textContent = 'スライド中！連打！';
+                    updateUI();
+                }
+            }
+
+            // 切り落とされたスライスの物理モーション（傾き・跳ね・広がり）
+            for (const s of slices) {
+                s.offsetX += (s.targetOffsetX - s.offsetX) * Math.min(1, dt * 12);
+                s.rotZ += (s.targetRotZ - s.rotZ) * Math.min(1, dt * 10);
+                if (s.offsetY > 0 || s.vy > 0) {
+                    s.vy -= 14.0 * dt;
+                    s.offsetY += s.vy * dt;
+                    if (s.offsetY < 0) {
+                        s.offsetY = 0;
+                        s.vy = 0;
+                    }
+                }
+                s.mesh.position.set(s.offsetX, s.offsetY, 0);
+                s.mesh.rotation.z = s.rotZ;
+            }
+
+            // 包丁の上下アニメーション
+            if (knifeChopAnim > 0) {
+                knifeChopAnim = Math.max(0, knifeChopAnim - dt * 11.5);
+                const downCurve = Math.sin(knifeChopAnim * Math.PI);
+                knifeGroup.position.y = KNIFE_UP_Y + (KNIFE_DOWN_Y - KNIFE_UP_Y) * downCurve;
+                knifeGroup.rotation.x = -downCurve * 0.12;
+            } else {
+                knifeGroup.position.y = KNIFE_UP_Y;
+                knifeGroup.rotation.x = 0;
+            }
+
+            // カメラシェイク
+            if (shakeIntensity > 0) {
+                camera.position.set(
+                    baseCamPos.x + (Math.random() - 0.5) * shakeIntensity,
+                    baseCamPos.y + (Math.random() - 0.5) * shakeIntensity,
+                    baseCamPos.z
+                );
+                shakeIntensity = Math.max(0, shakeIntensity - dt * 0.9);
+            } else {
+                camera.position.copy(baseCamPos);
+            }
+
+            // パーティクル更新
+            for (let i = particles.length - 1; i >= 0; i--) {
+                const p = particles[i];
+                p.life -= dt;
+                p.vy -= 9.8 * dt;
+                p.mesh.position.x += p.vx * dt;
+                p.mesh.position.y += p.vy * dt;
+                p.mesh.position.z += p.vz * dt;
+                p.mesh.rotation.x += dt * 7;
+                p.mesh.rotation.y += dt * 5;
+                if (p.life <= 0 || p.mesh.position.y < -0.5) {
+                    scene.remove(p.mesh);
+                    particles.splice(i, 1);
+                }
+            }
+
+            renderer.render(scene, camera);
+        }
+
+        window.onload = function() {
+            lastTime = performance.now();
+            animate(lastTime);
+        };
+    </script>
+</body>
+</html>
