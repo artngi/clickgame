@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <title>キャベツ千切り工場 3D</title>
+    <title>キャベツ千切り工場3D</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <script src="https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.min.js"></script>
     <link href="https://fonts.googleapis.com/css2?family=M+PLUS+Rounded+1c:wght@700;900&display=swap" rel="stylesheet">
@@ -1216,7 +1216,7 @@
 
         function calcPrice(cuts) {
             if (cuts <= 0) return 50;
-            return Math.floor(80 * Math.pow(1.24, cuts) + cuts * 25);
+            return (cuts * 50) + 50;
         }
 
         function showPopup(text, colorClass = 'text-amber-300') {
