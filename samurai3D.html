@@ -1,0 +1,1883 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>斬・無限街 | 3D侍・街破壊アクション</title>
+    <!-- Three.js CDN -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Noto+Serif+JP:wght@700;900&family=Orbitron:wght@600;800&display=swap');
+
+        * {
+            box-sizing: border-box;
+            user-select: none;
+            -webkit-user-select: none;
+            -webkit-touch-callout: none;
+            touch-action: none;
+        }
+
+        body, html {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            background-color: #0d0c14;
+            font-family: 'Noto Serif JP', serif;
+            color: #f8fafc;
+        }
+
+        #canvas-container {
+            position: fixed;
+            inset: 0;
+            width: 100vw;
+            height: 100vh;
+            z-index: 1;
+        }
+
+        #ui-layer {
+            position: fixed;
+            inset: 0;
+            z-index: 10;
+            pointer-events: none;
+        }
+
+        #hud-top-right {
+            position: absolute;
+            top: 16px;
+            right: 20px;
+            display: flex;
+            flex-direction: column;
+            align-items: flex-end;
+            gap: 8px;
+        }
+
+        .hud-row {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+        }
+
+        .score-box {
+            background: linear-gradient(135deg, rgba(15, 23, 42, 0.8), rgba(30, 10, 20, 0.75));
+            border: 1px solid rgba(255, 60, 80, 0.5);
+            border-right: 4px solid #ff2a4b;
+            padding: 6px 16px;
+            border-radius: 4px;
+            box-shadow: 0 4px 20px rgba(0,0,0,0.5), 0 0 10px rgba(255, 42, 75, 0.2);
+            backdrop-filter: blur(4px);
+            text-align: right;
+        }
+
+        .score-label {
+            font-size: 10px;
+            letter-spacing: 2px;
+            color: #ff8095;
+            font-family: 'Orbitron', sans-serif;
+        }
+
+        .score-value {
+            font-size: 24px;
+            font-weight: 800;
+            font-family: 'Orbitron', sans-serif;
+            color: #fff;
+            text-shadow: 0 0 10px rgba(255, 42, 75, 0.8);
+            line-height: 1.1;
+        }
+
+        .mute-btn {
+            pointer-events: auto;
+            width: 42px;
+            height: 42px;
+            border-radius: 50%;
+            background: rgba(15, 23, 42, 0.8);
+            border: 1px solid rgba(255, 255, 255, 0.25);
+            color: #fff;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            backdrop-filter: blur(4px);
+            transition: transform 0.1s, border-color 0.2s;
+        }
+
+        .mute-btn:active {
+            transform: scale(0.92);
+        }
+
+        .active-skill-banner {
+            background: linear-gradient(90deg, transparent, rgba(220, 38, 38, 0.85));
+            padding: 4px 18px 4px 36px;
+            border-right: 3px solid #fde047;
+            font-size: 16px;
+            font-weight: 900;
+            letter-spacing: 2px;
+            text-shadow: 0 2px 6px rgba(0,0,0,0.8);
+            transition: all 0.2s ease;
+        }
+
+        #hud-top-left {
+            position: absolute;
+            top: 16px;
+            left: 20px;
+            opacity: 0.9;
+        }
+
+        .game-title {
+            font-size: 20px;
+            font-weight: 900;
+            letter-spacing: 3px;
+            color: #fff;
+            text-shadow: 0 0 12px rgba(255, 42, 75, 0.8);
+        }
+
+        .game-subtitle {
+            font-size: 10px;
+            letter-spacing: 2px;
+            color: #cbd5e1;
+            font-family: 'Orbitron', sans-serif;
+        }
+
+        #joystick-zone {
+            position: absolute;
+            bottom: 28px;
+            left: 28px;
+            width: 130px;
+            height: 130px;
+            border-radius: 50%;
+            background: radial-gradient(circle, rgba(255,255,255,0.08) 0%, rgba(15,23,42,0.45) 70%);
+            border: 2px solid rgba(255, 255, 255, 0.25);
+            box-shadow: 0 0 20px rgba(0,0,0,0.4), inset 0 0 15px rgba(255, 42, 75, 0.15);
+            pointer-events: auto;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            backdrop-filter: blur(2px);
+        }
+
+        #joystick-knob {
+            width: 54px;
+            height: 54px;
+            border-radius: 50%;
+            background: radial-gradient(circle at 35% 35%, #ff4d6d, #991b1b);
+            border: 2px solid #fecdd3;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.6), 0 0 15px rgba(255, 42, 75, 0.6);
+            pointer-events: none;
+            transition: transform 0.04s linear;
+        }
+
+        #action-zone {
+            position: absolute;
+            bottom: 28px;
+            right: 28px;
+            width: 220px;
+            height: 180px;
+            pointer-events: none;
+        }
+
+        #btn-attack {
+            position: absolute;
+            bottom: 0;
+            right: 0;
+            width: 108px;
+            height: 108px;
+            border-radius: 50%;
+            background: radial-gradient(circle at 35% 30%, #ff2a4b, #7f1d1d 80%);
+            border: 3px solid #fca5a5;
+            box-shadow: 0 6px 25px rgba(220, 38, 38, 0.6), inset 0 0 15px rgba(255, 255, 255, 0.3);
+            color: #fff;
+            pointer-events: auto;
+            cursor: pointer;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            transition: transform 0.08s, box-shadow 0.08s;
+        }
+
+        #btn-attack:active, #btn-attack.pressed {
+            transform: scale(0.9);
+            box-shadow: 0 2px 10px rgba(255, 42, 75, 0.9), inset 0 0 25px rgba(255, 255, 255, 0.6);
+        }
+
+        #btn-attack .kanji {
+            font-size: 32px;
+            font-weight: 900;
+            line-height: 1;
+            text-shadow: 0 2px 8px rgba(0,0,0,0.6);
+        }
+
+        #btn-attack .sub {
+            font-size: 10px;
+            letter-spacing: 1px;
+            margin-top: 2px;
+            color: #fef08a;
+            font-weight: 700;
+        }
+
+        #btn-skill-select {
+            position: absolute;
+            bottom: 12px;
+            right: 124px;
+            width: 78px;
+            height: 78px;
+            border-radius: 50%;
+            background: radial-gradient(circle at 35% 30%, #1e293b, #0f172a 85%);
+            border: 2px solid #38bdf8;
+            box-shadow: 0 4px 20px rgba(56, 189, 248, 0.35);
+            color: #e0f2fe;
+            pointer-events: auto;
+            cursor: pointer;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            transition: transform 0.1s, border-color 0.2s;
+        }
+
+        #btn-skill-select.active {
+            transform: scale(1.08);
+            border-color: #fde047;
+            box-shadow: 0 0 25px rgba(253, 224, 71, 0.6);
+        }
+
+        #btn-skill-select .kanji {
+            font-size: 18px;
+            font-weight: 900;
+        }
+
+        #btn-skill-select .sub {
+            font-size: 9px;
+            letter-spacing: 1px;
+            color: #7dd3fc;
+        }
+
+        #radial-menu {
+            position: fixed;
+            inset: 0;
+            pointer-events: none;
+            z-index: 25;
+            display: none;
+        }
+
+        #radial-menu.open {
+            display: block;
+        }
+
+        .radial-item {
+            position: absolute;
+            transform: translate(-50%, -50%) scale(0.8);
+            width: 76px;
+            height: 76px;
+            border-radius: 12px;
+            background: rgba(15, 23, 42, 0.88);
+            border: 2px solid rgba(148, 163, 184, 0.5);
+            box-shadow: 0 4px 18px rgba(0, 0, 0, 0.6);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            text-align: center;
+            backdrop-filter: blur(6px);
+            transition: transform 0.12s ease, background 0.12s, border-color 0.12s, box-shadow 0.12s;
+        }
+
+        .radial-item.hovered {
+            transform: translate(-50%, -50%) scale(1.18);
+            background: linear-gradient(135deg, rgba(220, 38, 38, 0.95), rgba(153, 27, 27, 0.95));
+            border-color: #fde047;
+            box-shadow: 0 0 24px rgba(253, 224, 71, 0.85);
+            z-index: 30;
+        }
+
+        .radial-item .num {
+            font-family: 'Orbitron', sans-serif;
+            font-size: 9px;
+            color: #94a3b8;
+            position: absolute;
+            top: 4px;
+            left: 6px;
+        }
+
+        .radial-item.hovered .num {
+            color: #fef08a;
+        }
+
+        .radial-item .name {
+            font-size: 13px;
+            font-weight: 900;
+            color: #fff;
+            line-height: 1.1;
+            text-shadow: 0 1px 4px rgba(0,0,0,0.8);
+        }
+
+        .radial-item .type {
+            font-size: 9px;
+            color: #7dd3fc;
+            margin-top: 2px;
+        }
+
+        .radial-item.hovered .type {
+            color: #fef08a;
+        }
+
+        #orientation-warning {
+            display: none;
+            position: fixed;
+            inset: 0;
+            background: rgba(10, 10, 18, 0.94);
+            z-index: 100;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            text-align: center;
+            padding: 24px;
+            pointer-events: auto;
+        }
+
+        @media (orientation: portrait) and (max-width: 900px) {
+            #orientation-warning {
+                display: flex;
+            }
+        }
+
+        #screen-flash {
+            position: fixed;
+            inset: 0;
+            background: #fff;
+            opacity: 0;
+            pointer-events: none;
+            z-index: 5;
+            transition: opacity 0.08s ease-out;
+        }
+
+        #cutin-text {
+            position: fixed;
+            top: 24%;
+            left: 50%;
+            transform: translate(-50%, -50%) scale(1.4);
+            font-size: clamp(28px, 6vw, 54px);
+            font-weight: 900;
+            letter-spacing: 8px;
+            color: #fff;
+            text-shadow: 0 0 20px #ff2a4b, 0 0 40px #ff2a4b, 0 4px 10px rgba(0,0,0,0.9);
+            opacity: 0;
+            pointer-events: none;
+            z-index: 15;
+            white-space: nowrap;
+            transition: opacity 0.15s, transform 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+        }
+
+        #cutin-text.show {
+            opacity: 1;
+            transform: translate(-50%, -50%) scale(1);
+        }
+
+        .pc-hint {
+            position: absolute;
+            bottom: 10px;
+            left: 50%;
+            transform: translateX(-50%);
+            font-size: 10px;
+            color: rgba(255,255,255,0.45);
+            letter-spacing: 1px;
+            white-space: nowrap;
+            font-family: 'Orbitron', sans-serif;
+        }
+        @media (hover: none) and (pointer: coarse) {
+            .pc-hint { display: none; }
+        }
+    </style>
+</head>
+<body>
+    <div id="canvas-container"></div>
+    <div id="screen-flash"></div>
+    <div id="cutin-text">一閃</div>
+
+    <div id="ui-layer">
+        <div id="hud-top-left">
+            <div class="game-title">斬・無限街</div>
+            <div class="game-subtitle">ZAN // ENDLESS CITY</div>
+        </div>
+
+        <div id="hud-top-right">
+            <div class="hud-row">
+                <div class="score-box">
+                    <div class="score-label">DESTROYED</div>
+                    <div class="score-value" id="score-val">0</div>
+                </div>
+                <button class="mute-btn" id="btn-mute" title="音声切替">
+                    <svg id="icon-sound-on" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+                        <path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path>
+                        <path d="M19.07 4.93a10 10 0 0 1 0 14.14"></path>
+                    </svg>
+                    <svg id="icon-sound-off" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="display:none;">
+                        <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+                        <line x1="23" y1="9" x2="17" y2="15"></line>
+                        <line x1="17" y1="9" x2="23" y2="15"></line>
+                    </svg>
+                </button>
+            </div>
+            <div class="active-skill-banner" id="active-skill-name">通常斬撃</div>
+        </div>
+
+        <div id="joystick-zone">
+            <div id="joystick-knob"></div>
+        </div>
+
+        <div id="action-zone">
+            <button id="btn-skill-select">
+                <span class="kanji">技</span>
+                <span class="sub">長押し選択</span>
+            </button>
+            <button id="btn-attack">
+                <span class="kanji">斬</span>
+                <span class="sub" id="btn-attack-sub">通常斬撃</span>
+            </button>
+        </div>
+
+        <div class="pc-hint">WASD: 移動 / ドラッグ: 視点 / SPACE: 斬撃 / 1-7: 技切替</div>
+    </div>
+
+    <div id="radial-menu"></div>
+
+    <div id="orientation-warning">
+        <div style="font-size: 42px; margin-bottom: 12px;">⚔️</div>
+        <h2 style="font-size: 20px; margin: 0 0 8px 0; color: #ff4d6d;">横画面でのプレイを推奨</h2>
+        <p style="font-size: 13px; color: #cbd5e1; max-width: 300px; margin-bottom: 20px;">端末を横向きにすると快適に操作できます。</p>
+        <button id="btn-dismiss-orient" style="pointer-events: auto; background: #dc2626; color: #fff; border: none; padding: 10px 24px; border-radius: 6px; font-weight: bold; font-size: 14px;">このままプレイする</button>
+    </div>
+
+    <script>
+        /* =========================================================
+           1. 技定義 & グローバル状態
+           ========================================================= */
+        const SKILLS = [
+            { id: 0, name: '通常斬撃', type: '前方横斬り', color: 0x38bdf8, hex: '#38bdf8' },
+            { id: 1, name: '連続斬撃', type: '乱れ斬撃波', color: 0x60a5fa, hex: '#60a5fa' },
+            { id: 2, name: '一閃',     type: '超巨大縦斬', color: 0xfef08a, hex: '#fef08a' },
+            { id: 3, name: 'ダッシュ斬', type: '加減速突進横斬', color: 0x34d399, hex: '#34d399' },
+            { id: 4, name: '居合切り', type: '神速抜刀横切', color: 0xf43f5e, hex: '#f43f5e' },
+            { id: 5, name: '百閃',     type: '周囲全方位細断', color: 0xe879f9, hex: '#e879f9' },
+            { id: 6, name: '地裂',     type: '大地広域断裂', color: 0xf97316, hex: '#f97316' }
+        ];
+
+        let currentSkillId = 0;
+        let destroyCount = 0;
+        let isMuted = false;
+
+        /* =========================================================
+           2. Web Audio API 合成効果音システム
+           ========================================================= */
+        class SoundEngine {
+            constructor() { this.ctx = null; }
+            init() {
+                if (!this.ctx) {
+                    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+                    if (AudioCtx) this.ctx = new AudioCtx();
+                }
+                if (this.ctx && this.ctx.state === 'suspended') this.ctx.resume();
+            }
+            playSlash(pitch = 1.0, duration = 0.25) {
+                if (isMuted || !this.ctx) return;
+                const t = this.ctx.currentTime;
+                const bufSize = Math.max(1, Math.floor(this.ctx.sampleRate * duration));
+                const buf = this.ctx.createBuffer(1, bufSize, this.ctx.sampleRate);
+                const data = buf.getChannelData(0);
+                for (let i = 0; i < bufSize; i++) data[i] = Math.random() * 2 - 1;
+
+                const noise = this.ctx.createBufferSource();
+                noise.buffer = buf;
+
+                const filter = this.ctx.createBiquadFilter();
+                filter.type = 'bandpass';
+                filter.frequency.setValueAtTime(1500 * pitch, t);
+                filter.frequency.exponentialRampToValueAtTime(220 * pitch, t + duration);
+                filter.Q.value = 1.6;
+
+                const gain = this.ctx.createGain();
+                gain.gain.setValueAtTime(0.01, t);
+                gain.gain.linearRampToValueAtTime(0.45, t + 0.025);
+                gain.gain.exponentialRampToValueAtTime(0.001, t + duration);
+
+                noise.connect(filter);
+                filter.connect(gain);
+                gain.connect(this.ctx.destination);
+                noise.start(t);
+
+                const osc = this.ctx.createOscillator();
+                osc.type = 'triangle';
+                osc.frequency.setValueAtTime(2700 * pitch, t);
+                osc.frequency.exponentialRampToValueAtTime(680 * pitch, t + duration * 0.7);
+                const og = this.ctx.createGain();
+                og.gain.setValueAtTime(0.13, t);
+                og.gain.exponentialRampToValueAtTime(0.001, t + duration * 0.7);
+                osc.connect(og);
+                og.connect(this.ctx.destination);
+                osc.start(t);
+                osc.stop(t + duration);
+            }
+            playIaiDraw() {
+                if (isMuted || !this.ctx) return;
+                const t = this.ctx.currentTime;
+                const osc = this.ctx.createOscillator();
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(3400, t);
+                osc.frequency.exponentialRampToValueAtTime(1900, t + 0.32);
+                const gain = this.ctx.createGain();
+                gain.gain.setValueAtTime(0.24, t);
+                gain.gain.exponentialRampToValueAtTime(0.001, t + 0.32);
+                osc.connect(gain);
+                gain.connect(this.ctx.destination);
+                osc.start(t);
+                osc.stop(t + 0.33);
+            }
+            playBoom(intensity = 1.0) {
+                if (isMuted || !this.ctx) return;
+                const t = this.ctx.currentTime;
+                const osc = this.ctx.createOscillator();
+                osc.type = 'sawtooth';
+                osc.frequency.setValueAtTime(115, t);
+                osc.frequency.exponentialRampToValueAtTime(26, t + 0.48);
+                const filter = this.ctx.createBiquadFilter();
+                filter.type = 'lowpass';
+                filter.frequency.value = 320;
+                const gain = this.ctx.createGain();
+                gain.gain.setValueAtTime(Math.min(0.6, 0.35 * intensity), t);
+                gain.gain.exponentialRampToValueAtTime(0.001, t + 0.48);
+                osc.connect(filter);
+                filter.connect(gain);
+                gain.connect(this.ctx.destination);
+                osc.start(t);
+                osc.stop(t + 0.5);
+            }
+            playSelect() {
+                if (isMuted || !this.ctx) return;
+                const t = this.ctx.currentTime;
+                const osc = this.ctx.createOscillator();
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(880, t);
+                osc.frequency.exponentialRampToValueAtTime(1320, t + 0.08);
+                const g = this.ctx.createGain();
+                g.gain.setValueAtTime(0.15, t);
+                g.gain.exponentialRampToValueAtTime(0.001, t + 0.08);
+                osc.connect(g);
+                g.connect(this.ctx.destination);
+                osc.start(t);
+                osc.stop(t + 0.09);
+            }
+        }
+        const sfx = new SoundEngine();
+
+        /* =========================================================
+           3. 動的テクスチャ生成（リアルな現代日本の街並み）
+           ========================================================= */
+        function createBuildingTexture(baseColor, windowColor, litColor) {
+            const canvas = document.createElement('canvas');
+            canvas.width = 256;
+            canvas.height = 512;
+            const ctx = canvas.getContext('2d');
+
+            ctx.fillStyle = baseColor;
+            ctx.fillRect(0, 0, 256, 512);
+
+            ctx.strokeStyle = 'rgba(0,0,0,0.22)';
+            ctx.lineWidth = 2;
+            for (let y = 0; y < 512; y += 32) {
+                ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(256, y); ctx.stroke();
+            }
+
+            const cols = 4, rows = 12;
+            const padX = 14, padY = 12;
+            const w = (256 - padX * (cols + 1)) / cols;
+            const h = (512 - padY * (rows + 1)) / rows;
+
+            for (let r = 0; r < rows; r++) {
+                for (let c = 0; c < cols; c++) {
+                    const x = padX + c * (w + padX);
+                    const y = padY + r * (h + padY);
+                    ctx.fillStyle = Math.random() > 0.55 ? litColor : windowColor;
+                    ctx.fillRect(x, y, w, h);
+
+                    ctx.fillStyle = 'rgba(255,255,255,0.14)';
+                    ctx.beginPath();
+                    ctx.moveTo(x, y);
+                    ctx.lineTo(x + w * 0.65, y);
+                    ctx.lineTo(x, y + h * 0.65);
+                    ctx.fill();
+
+                    ctx.strokeStyle = 'rgba(10,15,25,0.65)';
+                    ctx.lineWidth = 2;
+                    ctx.strokeRect(x, y, w, h);
+                }
+            }
+            const tex = new THREE.CanvasTexture(canvas);
+            tex.wrapS = THREE.RepeatWrapping;
+            tex.wrapT = THREE.RepeatWrapping;
+            return tex;
+        }
+
+        function createRoadTexture() {
+            const canvas = document.createElement('canvas');
+            canvas.width = 512;
+            canvas.height = 512;
+            const ctx = canvas.getContext('2d');
+
+            ctx.fillStyle = '#232630';
+            ctx.fillRect(0, 0, 512, 512);
+
+            for (let i = 0; i < 6500; i++) {
+                const x = Math.random() * 512;
+                const y = Math.random() * 512;
+                const v = 28 + Math.random() * 34;
+                ctx.fillStyle = `rgb(${v},${v},${v+5})`;
+                ctx.fillRect(x, y, 2, 2);
+            }
+
+            // 歩道縁石
+            ctx.fillStyle = '#475569';
+            ctx.fillRect(0, 0, 512, 68);
+            ctx.fillRect(0, 444, 512, 68);
+            ctx.fillRect(0, 0, 68, 512);
+            ctx.fillRect(444, 0, 68, 512);
+
+            // 中央線
+            ctx.fillStyle = '#e2e8f0';
+            ctx.fillRect(250, 118, 12, 72);
+            ctx.fillRect(250, 322, 12, 72);
+            ctx.fillRect(118, 250, 72, 12);
+            ctx.fillRect(322, 250, 72, 12);
+
+            // 横断歩道
+            for (let i = 0; i < 6; i++) {
+                const pos = 110 + i * 52;
+                ctx.fillRect(72, pos, 36, 26);
+                ctx.fillRect(404, pos, 36, 26);
+                ctx.fillRect(pos, 72, 26, 36);
+                ctx.fillRect(pos, 404, 26, 36);
+            }
+
+            const tex = new THREE.CanvasTexture(canvas);
+            tex.wrapS = THREE.RepeatWrapping;
+            tex.wrapT = THREE.RepeatWrapping;
+            return tex;
+        }
+
+        function createSignTexture(text, bg, fg) {
+            const canvas = document.createElement('canvas');
+            canvas.width = 256; canvas.height = 64;
+            const ctx = canvas.getContext('2d');
+            ctx.fillStyle = bg;
+            ctx.fillRect(0, 0, 256, 64);
+            ctx.fillStyle = fg;
+            ctx.font = 'bold 34px sans-serif';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText(text, 128, 34);
+            return new THREE.CanvasTexture(canvas);
+        }
+
+        /* =========================================================
+           4. Three.js シーン初期化
+           ========================================================= */
+        const container = document.getElementById('canvas-container');
+        const scene = new THREE.Scene();
+        scene.background = new THREE.Color(0x281a2c);
+        scene.fog = new THREE.FogExp2(0x362030, 0.008);
+
+        const camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.2, 260);
+        const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+        renderer.shadowMap.enabled = true;
+        renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+        container.appendChild(renderer.domElement);
+
+        const hemiLight = new THREE.HemisphereLight(0xffb4a2, 0x1e293b, 0.95);
+        scene.add(hemiLight);
+
+        const dirLight = new THREE.DirectionalLight(0xff8c61, 1.55);
+        dirLight.position.set(60, 80, -50);
+        dirLight.castShadow = true;
+        dirLight.shadow.mapSize.width = 1024;
+        dirLight.shadow.mapSize.height = 1024;
+        dirLight.shadow.camera.near = 10;
+        dirLight.shadow.camera.far = 200;
+        const sd = 60;
+        dirLight.shadow.camera.left = -sd;
+        dirLight.shadow.camera.right = sd;
+        dirLight.shadow.camera.top = sd;
+        dirLight.shadow.camera.bottom = -sd;
+        scene.add(dirLight);
+
+        const roadTex = createRoadTexture();
+        const buildingMats = [
+            new THREE.MeshStandardMaterial({ map: createBuildingTexture('#334155', '#0f172a', '#fde68a'), roughness: 0.6 }),
+            new THREE.MeshStandardMaterial({ map: createBuildingTexture('#475569', '#1e293b', '#7dd3fc'), roughness: 0.5 }),
+            new THREE.MeshStandardMaterial({ map: createBuildingTexture('#52525b', '#18181b', '#fed7aa'), roughness: 0.7 }),
+            new THREE.MeshStandardMaterial({ map: createBuildingTexture('#3f3f46', '#09090b', '#fca5a5'), roughness: 0.55 })
+        ];
+        const signMats = [
+            new THREE.MeshBasicMaterial({ map: createSignTexture('24H 斬マート', '#059669', '#ffffff') }),
+            new THREE.MeshBasicMaterial({ map: createSignTexture('無限ラーメン', '#b91c1c', '#fef08a') }),
+            new THREE.MeshBasicMaterial({ map: createSignTexture('SAMURAI TECH', '#1d4ed8', '#38bdf8') })
+        ];
+        const poleMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.8 });
+        const hotMat = new THREE.MeshBasicMaterial({ color: 0xff3b30 });
+        const earthSideMat = new THREE.MeshStandardMaterial({ color: 0x3f2e21, roughness: 0.95 });
+        const magmaBottomMat = new THREE.MeshBasicMaterial({ color: 0xff5500 });
+
+        /* =========================================================
+           5. 侍キャラクターの3Dモデリング & 多関節モーション
+           ========================================================= */
+        const samurai = new THREE.Group();
+        scene.add(samurai);
+
+        const bodyGroup = new THREE.Group();
+        samurai.add(bodyGroup);
+
+        const hakamaMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.8 });
+        const hakama = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.6, 1.0, 10), hakamaMat);
+        hakama.position.y = 0.65;
+        hakama.castShadow = true;
+        bodyGroup.add(hakama);
+
+        const torsoMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.7 });
+        const torso = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.85, 0.48), torsoMat);
+        torso.position.y = 1.48;
+        torso.castShadow = true;
+        bodyGroup.add(torso);
+
+        const haoriMat = new THREE.MeshStandardMaterial({ color: 0x991b1b, roughness: 0.6, side: THREE.DoubleSide });
+        const cape = new THREE.Mesh(new THREE.BoxGeometry(0.86, 0.92, 0.1), haoriMat);
+        cape.position.set(0, 1.35, 0.28);
+        cape.rotation.x = 0.25;
+        cape.castShadow = true;
+        bodyGroup.add(cape);
+
+        const obi = new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.22, 0.52), new THREE.MeshStandardMaterial({ color: 0xfef08a }));
+        obi.position.y = 1.1;
+        bodyGroup.add(obi);
+
+        const headGroup = new THREE.Group();
+        headGroup.position.y = 2.15;
+        bodyGroup.add(headGroup);
+
+        const head = new THREE.Mesh(new THREE.SphereGeometry(0.28, 12, 12), new THREE.MeshStandardMaterial({ color: 0xfde68a }));
+        headGroup.add(head);
+
+        const hatMat = new THREE.MeshStandardMaterial({ color: 0x292524, roughness: 0.9, side: THREE.DoubleSide });
+        const hat = new THREE.Mesh(new THREE.ConeGeometry(0.84, 0.36, 16), hatMat);
+        hat.position.y = 0.24;
+        hat.castShadow = true;
+        headGroup.add(hat);
+
+        // 左腕（鞘添え手・構え用）
+        const leftArmPivot = new THREE.Group();
+        leftArmPivot.position.set(-0.46, 1.75, 0);
+        bodyGroup.add(leftArmPivot);
+        const leftArmMesh = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.58, 0.2), haoriMat);
+        leftArmMesh.position.y = -0.24;
+        leftArmPivot.add(leftArmMesh);
+
+        // 右腕＋日本刀ピボット
+        const swordArmPivot = new THREE.Group();
+        swordArmPivot.position.set(0.46, 1.75, 0);
+        bodyGroup.add(swordArmPivot);
+
+        const armMesh = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.62, 0.22), haoriMat);
+        armMesh.position.y = -0.25;
+        swordArmPivot.add(armMesh);
+
+        const katanaGroup = new THREE.Group();
+        katanaGroup.position.set(0, -0.5, -0.1);
+        katanaGroup.rotation.x = -Math.PI / 2.2;
+        swordArmPivot.add(katanaGroup);
+
+        const handle = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 0.45, 8), new THREE.MeshStandardMaterial({ color: 0x111827 }));
+        handle.position.y = -0.1;
+        katanaGroup.add(handle);
+
+        const tsuba = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 0.03, 12), new THREE.MeshStandardMaterial({ color: 0xfbbf24, metalness: 0.8 }));
+        tsuba.position.y = 0.12;
+        katanaGroup.add(tsuba);
+
+        const bladeMat = new THREE.MeshStandardMaterial({
+            color: 0xf8fafc, metalness: 0.95, roughness: 0.08, emissive: 0x38bdf8, emissiveIntensity: 0.3
+        });
+        const blade = new THREE.Mesh(new THREE.BoxGeometry(0.035, 2.05, 0.08), bladeMat);
+        blade.position.y = 1.15;
+        katanaGroup.add(blade);
+
+        const scabbard = new THREE.Mesh(new THREE.BoxGeometry(0.07, 1.85, 0.12), new THREE.MeshStandardMaterial({ color: 0x09090b }));
+        scabbard.position.set(-0.48, 1.05, 0.15);
+        scabbard.rotation.x = Math.PI / 2.6;
+        scabbard.rotation.z = 0.15;
+        bodyGroup.add(scabbard);
+
+        /* =========================================================
+           6. エンドレス都市チャンク＆動的地形破壊管理
+           ========================================================= */
+        const CHUNK_SIZE = 44;
+        const GRID_RADIUS = 2;
+        const chunks = new Map();
+        const destructibles = [];
+        const terrainTiles = [];
+
+        function getChunkKey(cx, cz) { return `${cx},${cz}`; }
+
+        // 地面タイルをサブ分割して動的地形破壊に対応させる
+        function createSegmentedGround(group, originX, originZ, chunkKey) {
+            const subGrid = 4; // チャンクあたり 4x4 = 16枚の動的地形タイル
+            const tileSize = CHUNK_SIZE / subGrid;
+            const tiles = [];
+
+            for (let gx = 0; gx < subGrid; gx++) {
+                for (let gz = 0; gz < subGrid; gz++) {
+                    const lx = (gx + 0.5) * tileSize - CHUNK_SIZE / 2;
+                    const lz = (gz + 0.5) * tileSize - CHUNK_SIZE / 2;
+
+                    const geo = new THREE.PlaneGeometry(tileSize, tileSize, 4, 4);
+                    geo.rotateX(-Math.PI / 2);
+
+                    const mat = new THREE.MeshStandardMaterial({
+                        map: roadTex,
+                        roughness: 0.88
+                    });
+                    // UVをチャンク全体座標に合わせて連続表示
+                    const uvAttr = geo.attributes.uv;
+                    for (let i = 0; i < uvAttr.count; i++) {
+                        const vx = geo.attributes.position.getX(i) + lx + CHUNK_SIZE / 2;
+                        const vz = geo.attributes.position.getZ(i) + lz + CHUNK_SIZE / 2;
+                        uvAttr.setXY(i, vx / CHUNK_SIZE, 1 - vz / CHUNK_SIZE);
+                    }
+                    uvAttr.needsUpdate = true;
+
+                    const mesh = new THREE.Mesh(geo, mat);
+                    mesh.position.set(lx, 0, lz);
+                    mesh.receiveShadow = true;
+                    mesh.userData = {
+                        isTerrain: true,
+                        damaged: false,
+                        tileSize,
+                        worldPos: new THREE.Vector3(originX + lx, 0, originZ + lz),
+                        chunkKey
+                    };
+                    group.add(mesh);
+                    tiles.push(mesh);
+                    terrainTiles.push(mesh);
+                }
+            }
+            return tiles;
+        }
+
+        function buildChunk(cx, cz) {
+            const group = new THREE.Group();
+            const originX = cx * CHUNK_SIZE;
+            const originZ = cz * CHUNK_SIZE;
+            const chunkKey = getChunkKey(cx, cz);
+            group.position.set(originX, 0, originZ);
+
+            const tiles = createSegmentedGround(group, originX, originZ, chunkKey);
+
+            const chunkBuildings = [];
+            const offsets = [
+                { x: -13, z: -13 }, { x: 13, z: -13 },
+                { x: -13, z: 13 },  { x: 13, z: 13 }
+            ];
+
+            offsets.forEach((off, idx) => {
+                if (cx === 0 && cz === 0 && idx < 2) return;
+
+                const w = 9 + Math.random() * 5;
+                const d = 9 + Math.random() * 5;
+                const h = 10 + Math.random() * 26;
+                const mat = buildingMats[Math.floor(Math.random() * buildingMats.length)];
+                const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+                b.position.set(off.x, h / 2, off.z);
+                b.castShadow = true;
+                b.receiveShadow = true;
+                b.userData = {
+                    isBuilding: true,
+                    destroyed: false,
+                    w, h, d,
+                    worldPos: new THREE.Vector3(originX + off.x, h / 2, originZ + off.z),
+                    chunkKey,
+                    mat
+                };
+                group.add(b);
+                destructibles.push(b);
+                chunkBuildings.push(b);
+
+                if (Math.random() > 0.35) {
+                    const smat = signMats[Math.floor(Math.random() * signMats.length)];
+                    const sign = new THREE.Mesh(new THREE.BoxGeometry(w * 0.7, 1.8, 0.3), smat);
+                    sign.position.set(0, -h / 2 + 4.5, d / 2 + 0.16);
+                    b.add(sign);
+                }
+            });
+
+            const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.16, 7, 6), poleMat);
+            pole.position.set(-7.5, 3.5, -7.5);
+            group.add(pole);
+            const lamp = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.2, 0.4), new THREE.MeshBasicMaterial({ color: 0xfef08a }));
+            lamp.position.set(-7.1, 6.9, -7.5);
+            group.add(lamp);
+
+            scene.add(group);
+            return { group, buildings: chunkBuildings, tiles, cx, cz };
+        }
+
+        function updateChunks() {
+            const pcx = Math.round(samurai.position.x / CHUNK_SIZE);
+            const pcz = Math.round(samurai.position.z / CHUNK_SIZE);
+
+            for (const [key, data] of chunks.entries()) {
+                if (Math.abs(data.cx - pcx) > GRID_RADIUS || Math.abs(data.cz - pcz) > GRID_RADIUS) {
+                    scene.remove(data.group);
+                    data.buildings.forEach(b => {
+                        const idx = destructibles.indexOf(b);
+                        if (idx !== -1) destructibles.splice(idx, 1);
+                    });
+                    data.tiles.forEach(t => {
+                        const idx = terrainTiles.indexOf(t);
+                        if (idx !== -1) terrainTiles.splice(idx, 1);
+                    });
+                    chunks.delete(key);
+                }
+            }
+
+            for (let x = pcx - GRID_RADIUS; x <= pcx + GRID_RADIUS; x++) {
+                for (let z = pcz - GRID_RADIUS; z <= pcz + GRID_RADIUS; z++) {
+                    const key = getChunkKey(x, z);
+                    if (!chunks.has(key)) {
+                        chunks.set(key, buildChunk(x, z));
+                    }
+                }
+            }
+        }
+        updateChunks();
+
+        /* =========================================================
+           7. 地形切り出し・動的ジオメトリ変形・物理破片システム
+           ========================================================= */
+        const debrisList = [];
+        const slashEffects = [];
+        const sparksList = [];
+        const MAX_DEBRIS = 150;
+
+        function pushDebris(mesh, vel, rotVel, life, groundY) {
+            if (debrisList.length >= MAX_DEBRIS) {
+                const old = debrisList.shift();
+                scene.remove(old.mesh);
+            }
+            scene.add(mesh);
+            debrisList.push({ mesh, vel, rotVel, life, groundY });
+        }
+
+        // 建物切断（破片生成＆赤熱切断面）
+        function sliceBuilding(bMesh, slashDir, power = 1.0, fineCut = false) {
+            if (bMesh.userData.destroyed) return;
+            bMesh.userData.destroyed = true;
+            bMesh.visible = false;
+
+            destroyCount++;
+            document.getElementById('score-val').textContent = destroyCount.toLocaleString();
+
+            const { w, h, d, worldPos, mat } = bMesh.userData;
+            const cols = fineCut ? 3 : 2;
+            const rows = fineCut ? 4 : 3;
+            const pw = w / cols;
+            const ph = h / rows;
+            const pd = d / 2;
+
+            for (let r = 0; r < rows; r++) {
+                for (let c = 0; c < cols; c++) {
+                    for (let z = 0; z < 2; z++) {
+                        const geo = new THREE.BoxGeometry(pw * 0.94, ph * 0.94, pd * 0.94);
+                        const mats = [mat, mat, hotMat, mat, mat, mat];
+                        const piece = new THREE.Mesh(geo, mats);
+                        piece.position.set(
+                            worldPos.x - w / 2 + pw * (c + 0.5),
+                            ph * (r + 0.5),
+                            worldPos.z - d / 2 + pd * (z + 0.5)
+                        );
+                        const radial = piece.position.clone().sub(worldPos).normalize();
+                        const vel = new THREE.Vector3(
+                            slashDir.x * (11 + Math.random() * 14) * power + radial.x * (5 + Math.random() * 8),
+                            (6 + Math.random() * 14) * power + r * 2,
+                            slashDir.z * (11 + Math.random() * 14) * power + radial.z * (5 + Math.random() * 8)
+                        );
+                        const rotVel = new THREE.Vector3(
+                            (Math.random() - 0.5) * 9,
+                            (Math.random() - 0.5) * 9,
+                            (Math.random() - 0.5) * 9
+                        );
+                        pushDebris(piece, vel, rotVel, 5.5 + Math.random() * 2.5, ph * 0.45);
+                    }
+                }
+            }
+            spawnSparks(worldPos, 14, 0xffaa00);
+        }
+
+        // ★ 地形からの切り出し＋地面ジオメトリ動的変形
+        // 斬撃が地面に届いた際、該当エリアの地面頂点を動的変形（クレーター・裂け目）させつつ、
+        // 実際の地面タイルから切り出したブロックを物理破片として吹き飛ばす
+        function carveTerrainInArea(center, radius, slashDir, power = 1.0, finePieces = false) {
+            const c2d = new THREE.Vector2(center.x, center.z);
+            const dirNorm = slashDir.lengthSq() > 0.001 ? slashDir.clone().normalize() : new THREE.Vector3(0, 1, 0);
+
+            terrainTiles.forEach(tile => {
+                const tPos = tile.userData.worldPos;
+                const dist = Math.hypot(tPos.x - center.x, tPos.z - center.z);
+                if (dist > radius + tile.userData.tileSize * 0.75) return;
+
+                // 1. 地面ジオメトリの動的変形（クレーター・溝を形成）
+                const geo = tile.geometry;
+                const posAttr = geo.attributes.position;
+                let modified = false;
+                for (let i = 0; i < posAttr.count; i++) {
+                    const wx = posAttr.getX(i) + tPos.x;
+                    const wz = posAttr.getZ(i) + tPos.z;
+                    const d = Math.hypot(wx - center.x, wz - center.z);
+                    if (d < radius) {
+                        const falloff = 1 - (d / radius);
+                        const currentY = posAttr.getY(i);
+                        const targetDrop = -0.55 * falloff * power;
+                        if (targetDrop < currentY) {
+                            posAttr.setY(i, targetDrop);
+                            modified = true;
+                        }
+                    }
+                }
+                if (modified) {
+                    posAttr.needsUpdate = true;
+                    geo.computeVertexNormals();
+                }
+
+                // 2. 地形タイルからの切り出し破片生成（まだ完全切り出しされていないエリアから削り出す）
+                if (!tile.userData.damaged && dist < radius * 0.9) {
+                    tile.userData.damaged = true;
+                    const count = finePieces ? 5 : 3;
+                    const baseSize = finePieces ? 1.15 : 1.85;
+
+                    for (let k = 0; k < count; k++) {
+                        const ang = Math.random() * Math.PI * 2;
+                        const rOff = Math.random() * (tile.userData.tileSize * 0.42);
+                        const px = tPos.x + Math.cos(ang) * rOff;
+                        const pz = tPos.z + Math.sin(ang) * rOff;
+                        const s = baseSize * (0.7 + Math.random() * 0.7);
+                        const thick = 0.55 + Math.random() * 0.65;
+
+                        const sliceGeo = new THREE.BoxGeometry(s, thick, s);
+                        // 上面は道路テクスチャの近似色、側面は土/赤熱断面に設定
+                        const topMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.9 });
+                        const slab = new THREE.Mesh(sliceGeo, [
+                            earthSideMat, earthSideMat, topMat, magmaBottomMat, earthSideMat, earthSideMat
+                        ]);
+                        slab.position.set(px, thick * 0.5, pz);
+                        slab.rotation.set((Math.random()-0.5)*0.4, Math.random()*Math.PI, (Math.random()-0.5)*0.4);
+
+                        const outDir = new THREE.Vector3(px - center.x, 0, pz - center.z).normalize();
+                        const vel = new THREE.Vector3(
+                            outDir.x * (7 + Math.random() * 9) * power + dirNorm.x * 5,
+                            (8 + Math.random() * 11) * power,
+                            outDir.z * (7 + Math.random() * 9) * power + dirNorm.z * 5
+                        );
+                        const rotVel = new THREE.Vector3(
+                            (Math.random() - 0.5) * 10,
+                            (Math.random() - 0.5) * 10,
+                            (Math.random() - 0.5) * 10
+                        );
+                        pushDebris(slab, vel, rotVel, 4.8 + Math.random() * 1.8, thick * 0.5);
+                    }
+                }
+            });
+        }
+
+        /* =========================================================
+           8. 斬撃エフェクト（侍の向き・斬撃角度に完全同期）
+           ========================================================= */
+        // 侍ローカル座標をワールド座標へ変換するヘルパー
+        function samuraiLocalToWorld(lx, ly, lz) {
+            return new THREE.Vector3(lx, ly, lz).applyMatrix4(samurai.matrixWorld);
+        }
+
+        // 弧を描く斬撃波（侍の向き yaw と斬撃傾斜 roll に合わせて配置）
+        function spawnSlashWave(localPos, rollAngle, scaleX, scaleY, colorHex, localSpeedVec, duration = 0.28) {
+            samurai.updateMatrixWorld();
+            const worldPos = samuraiLocalToWorld(localPos.x, localPos.y, localPos.z);
+
+            const geo = new THREE.TorusGeometry(3.8, 0.24, 8, 28, Math.PI * 0.9);
+            const mat = new THREE.MeshBasicMaterial({
+                color: colorHex,
+                transparent: true,
+                opacity: 0.98,
+                side: THREE.DoubleSide,
+                blending: THREE.AdditiveBlending
+            });
+            const mesh = new THREE.Mesh(geo, mat);
+            mesh.position.copy(worldPos);
+
+            // 侍の向いている向き（-Zが前方）を基準に回転
+            const baseQuat = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), samurai.rotation.y);
+            const flatQuat = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), Math.PI / 2);
+            const rollQuat = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), rollAngle);
+            mesh.quaternion.copy(baseQuat).multiply(flatQuat).multiply(rollQuat);
+            mesh.scale.set(scaleX, scaleY, 1);
+            scene.add(mesh);
+
+            // 移動速度も侍の向きに合わせてワールド変換
+            const worldVel = localSpeedVec.clone().transformDirection(samurai.matrixWorld);
+
+            slashEffects.push({
+                mesh,
+                vel: worldVel,
+                life: duration,
+                maxLife: duration,
+                grow: 1.5
+            });
+        }
+
+        // 鋭い斬撃光線（ワールド座標指定）
+        function spawnSlashLine(startWorld, endWorld, colorHex, thickness = 0.16, duration = 0.28) {
+            const dist = startWorld.distanceTo(endWorld);
+            if (dist < 0.05) return;
+            const geo = new THREE.CylinderGeometry(thickness * 0.4, thickness, dist, 6);
+            const mat = new THREE.MeshBasicMaterial({
+                color: colorHex, transparent: true, opacity: 1, blending: THREE.AdditiveBlending
+            });
+            const mesh = new THREE.Mesh(geo, mat);
+            mesh.position.copy(startWorld).add(endWorld).multiplyScalar(0.5);
+            mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), endWorld.clone().sub(startWorld).normalize());
+            scene.add(mesh);
+            slashEffects.push({ mesh, vel: new THREE.Vector3(), life: duration, maxLife: duration, grow: 0.05 });
+        }
+
+        function spawnSparks(pos, count, colorHex) {
+            const mat = new THREE.MeshBasicMaterial({ color: colorHex, transparent: true });
+            const geo = new THREE.BoxGeometry(0.26, 0.26, 0.26);
+            for (let i = 0; i < count; i++) {
+                const m = new THREE.Mesh(geo, mat);
+                m.position.copy(pos);
+                scene.add(m);
+                sparksList.push({
+                    mesh: m,
+                    vel: new THREE.Vector3((Math.random()-0.5)*28, Math.random()*18, (Math.random()-0.5)*28),
+                    life: 0.4 + Math.random() * 0.4
+                });
+            }
+        }
+
+        /* =========================================================
+           9. 破壊エリア判定（各技の形状・範囲に準拠）
+           ========================================================= */
+        // 前方扇形・長方形コリドー内の建物＆地形を破壊
+        function hitForwardCorridor(origin, forwardDir, length, halfWidth, slashDir, power = 1.0, fineCut = false, cutGround = false) {
+            const fwd2 = new THREE.Vector2(forwardDir.x, forwardDir.z).normalize();
+            const right2 = new THREE.Vector2(-fwd2.y, fwd2.x);
+
+            destructibles.forEach(b => {
+                if (b.userData.destroyed) return;
+                const relX = b.userData.worldPos.x - origin.x;
+                const relZ = b.userData.worldPos.z - origin.z;
+                const along = relX * fwd2.x + relZ * fwd2.y;
+                const lateral = Math.abs(relX * right2.x + relZ * right2.y);
+
+                // 建物半径も考慮
+                const bRad = Math.max(b.userData.w, b.userData.d) * 0.5;
+                if (along >= -2 && along <= length + bRad && lateral <= halfWidth + bRad) {
+                    sliceBuilding(b, slashDir, power, fineCut);
+                }
+            });
+
+            if (cutGround) {
+                for (let d = 2; d <= length; d += 5) {
+                    const pt = new THREE.Vector3(origin.x + fwd2.x * d, 0, origin.z + fwd2.y * d);
+                    carveTerrainInArea(pt, halfWidth * 0.9, slashDir, power * 0.85, fineCut);
+                }
+            }
+        }
+
+        // 円形エリア内の建物＆地形を破壊
+        function hitCircularArea(center, radius, slashDir, power = 1.0, fineCut = false, cutGround = false) {
+            destructibles.forEach(b => {
+                if (b.userData.destroyed) return;
+                const bRad = Math.max(b.userData.w, b.userData.d) * 0.5;
+                const d = Math.hypot(b.userData.worldPos.x - center.x, b.userData.worldPos.z - center.z);
+                if (d <= radius + bRad) {
+                    sliceBuilding(b, slashDir, power, fineCut);
+                }
+            });
+
+            if (cutGround) {
+                carveTerrainInArea(center, radius, slashDir, power, fineCut);
+            }
+        }
+
+        /* =========================================================
+           10. カメラシェイク・フラッシュ・カットイン・モーション状態
+           ========================================================= */
+        let shakeIntensity = 0;
+        let hitstopTimer = 0;
+        let attackAnimTimer = 0;
+        let attackAnimDuration = 0.3;
+        let attackAnimType = 'none';
+        let isBusy = false;
+
+        // ダッシュ斬り物理加減速ステート
+        let dashState = {
+            active: false,
+            elapsed: 0,
+            duration: 0.52,
+            maxSpeed: 34.0,
+            dir: new THREE.Vector3(0, 0, -1),
+            slashed: false
+        };
+
+        const screenFlash = document.getElementById('screen-flash');
+        const cutinEl = document.getElementById('cutin-text');
+        let cutinTimeout = null;
+
+        function triggerCutin(text, colorHex) {
+            cutinEl.textContent = text;
+            cutinEl.style.textShadow = `0 0 20px ${colorHex}, 0 0 40px ${colorHex}, 0 4px 10px rgba(0,0,0,0.9)`;
+            cutinEl.classList.add('show');
+            clearTimeout(cutinTimeout);
+            cutinTimeout = setTimeout(() => cutinEl.classList.remove('show'), 480);
+        }
+
+        function triggerFlash(opacity = 0.45) {
+            screenFlash.style.opacity = opacity;
+            setTimeout(() => { screenFlash.style.opacity = '0'; }, 70);
+        }
+
+        function startMotion(type, duration) {
+            attackAnimType = type;
+            attackAnimDuration = duration;
+            attackAnimTimer = duration;
+        }
+
+        /* =========================================================
+           11. 7種類の斬撃アクション実行ロジック
+           ========================================================= */
+        function executeAttack() {
+            sfx.init();
+            if (isBusy || dashState.active) return;
+
+            samurai.updateMatrixWorld();
+            const skill = SKILLS[currentSkillId];
+            // 侍の向いている前方ベクトル（ローカル -Z）
+            const fwd = new THREE.Vector3(0, 0, -1).applyQuaternion(samurai.quaternion).setY(0).normalize();
+
+            switch (currentSkillId) {
+                case 0: // 通常斬撃：前方に斬撃、横斬り
+                    isBusy = true;
+                    setTimeout(() => { isBusy = false; }, 240);
+                    sfx.playSlash(1.0, 0.22);
+                    startMotion('slash_h', 0.26);
+                    spawnSlashWave(new THREE.Vector3(0, 1.55, -2.6), 0.08, 1.35, 1.35, skill.color, new THREE.Vector3(0, 0, -36), 0.24);
+                    hitForwardCorridor(samurai.position, fwd, 14, 6.5, fwd, 1.0, false, false);
+                    if (shakeIntensity < 0.35) shakeIntensity = 0.35;
+                    break;
+
+                case 1: // 連続斬撃：斬撃を連続で前方へ放つ、向きはランダム
+                    triggerCutin('連続斬撃', skill.hex);
+                    isBusy = true;
+                    const count = 6;
+                    for (let i = 0; i < count; i++) {
+                        setTimeout(() => {
+                            sfx.playSlash(1.05 + i * 0.1, 0.18);
+                            const randomTilt = (Math.random() - 0.5) * Math.PI * 1.1;
+                            const offsetX = (Math.random() - 0.5) * 2.2;
+                            const offsetY = 1.3 + Math.random() * 1.1;
+                            startMotion(i % 2 === 0 ? 'slash_h' : 'slash_v', 0.15);
+                            spawnSlashWave(
+                                new THREE.Vector3(offsetX, offsetY, -2.5),
+                                randomTilt,
+                                1.3, 1.3,
+                                skill.color,
+                                new THREE.Vector3((Math.random()-0.5)*8, (Math.random()-0.5)*6, -52),
+                                0.25
+                            );
+                            hitForwardCorridor(samurai.position, fwd, 18 + i * 2.5, 7.5, fwd, 1.15, false, false);
+                            shakeIntensity = Math.max(shakeIntensity, 0.42);
+                            if (i === count - 1) isBusy = false;
+                        }, i * 80);
+                    }
+                    break;
+
+                case 2: // 一閃：大きな斬撃を前方へ放つ、縦斬り
+                    triggerCutin('一閃', skill.hex);
+                    isBusy = true;
+                    startMotion('slash_v', 0.44);
+                    setTimeout(() => {
+                        triggerFlash(0.55);
+                        sfx.playSlash(0.55, 0.45);
+                        sfx.playBoom(1.0);
+                        spawnSlashWave(new THREE.Vector3(0, 2.4, -3.5), Math.PI / 2, 3.8, 3.2, skill.color, new THREE.Vector3(0, 0, -78), 0.45);
+                        hitForwardCorridor(samurai.position, fwd, 46, 11.0, fwd, 1.85, false, true);
+                        shakeIntensity = 1.2;
+                        hitstopTimer = 0.08;
+                        isBusy = false;
+                    }, 110);
+                    break;
+
+                case 3: // ダッシュ斬り：物理的な加減速で前方へダッシュし、終了時に前方へ横斬り
+                    triggerCutin('ダッシュ斬', skill.hex);
+                    sfx.playSlash(1.15, 0.28);
+                    startMotion('dash_run', 0.54);
+                    dashState = {
+                        active: true,
+                        elapsed: 0,
+                        duration: 0.52,
+                        maxSpeed: 34.0,
+                        dir: fwd.clone(),
+                        slashed: false
+                    };
+                    break;
+
+                case 4: // 居合切り：居合いの構えをし、一瞬で前方へ移動、通過地点を横切り（少し左右に傾いてもよい）
+                    triggerCutin('居合切り', skill.hex);
+                    sfx.playIaiDraw();
+                    startMotion('iai_stance', 0.32);
+                    isBusy = true;
+                    setTimeout(() => {
+                        triggerFlash(0.65);
+                        sfx.playSlash(1.85, 0.35);
+                        sfx.playBoom(1.0);
+                        startMotion('iai_cut', 0.34);
+
+                        const startPos = samurai.position.clone();
+                        const travelDist = 34;
+                        const endPos = startPos.clone().addScaledVector(fwd, travelDist);
+
+                        // 少し左右に傾いた横切りエフェクト（通過経路に沿って展開）
+                        const slightTilt = (Math.random() - 0.5) * 0.36;
+                        spawnSlashWave(new THREE.Vector3(0, 1.5, -4), slightTilt, 2.8, 1.8, skill.color, new THREE.Vector3(0, 0, -45), 0.35);
+
+                        const rightVec = new THREE.Vector3(-fwd.z, 0, fwd.x);
+                        const tiltOffsetY = Math.sin(slightTilt) * 8;
+                        for (let s = 0; s < 5; s++) {
+                            const t0 = s / 5;
+                            const t1 = (s + 1) / 5;
+                            const pA = startPos.clone().lerp(endPos, t0);
+                            const pB = startPos.clone().lerp(endPos, t1);
+                            const lineStart = pA.clone().addScaledVector(rightVec, -10).setY(1.4 - tiltOffsetY * 0.4);
+                            const lineEnd = pB.clone().addScaledVector(rightVec, 10).setY(1.4 + tiltOffsetY * 0.4);
+                            spawnSlashLine(lineStart, lineEnd, skill.color, 0.26, 0.34);
+                        }
+
+                        // 通過地点の建物＆地面を横切り切断
+                        hitForwardCorridor(startPos, fwd, travelDist + 4, 10.5, fwd, 1.75, true, true);
+
+                        samurai.position.copy(endPos);
+                        updateChunks();
+                        shakeIntensity = 1.15;
+                        hitstopTimer = 0.08;
+                        isBusy = false;
+                    }, 300);
+                    break;
+
+                case 5: // 百閃：構えて、その後一瞬で周りを細かく切断（向きはランダム）
+                    triggerCutin('百閃', skill.hex);
+                    sfx.playIaiDraw();
+                    startMotion('iai_stance', 0.28);
+                    isBusy = true;
+                    setTimeout(() => {
+                        triggerFlash(0.62);
+                        sfx.playSlash(1.5, 0.42);
+                        sfx.playBoom(1.0);
+                        startMotion('hyakusen', 0.36);
+
+                        const center = samurai.position.clone();
+                        const radius = 28;
+
+                        // 周囲を細かく切断するランダム向きの斬撃線＆斬撃波
+                        for (let i = 0; i < 32; i++) {
+                            const a1 = Math.random() * Math.PI * 2;
+                            const a2 = a1 + Math.PI * (0.65 + Math.random() * 0.7);
+                            const r1 = 2 + Math.random() * radius;
+                            const r2 = 2 + Math.random() * radius;
+                            const y1 = 0.6 + Math.random() * 18;
+                            const y2 = 0.6 + Math.random() * 18;
+                            const p1 = new THREE.Vector3(center.x + Math.cos(a1) * r1, y1, center.z + Math.sin(a1) * r1);
+                            const p2 = new THREE.Vector3(center.x + Math.cos(a2) * r2, y2, center.z + Math.sin(a2) * r2);
+                            spawnSlashLine(p1, p2, skill.color, 0.14, 0.36);
+                        }
+
+                        for (let w = 0; w < 6; w++) {
+                            const randYaw = Math.random() * Math.PI * 2;
+                            const randRoll = (Math.random() - 0.5) * Math.PI;
+                            const q = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), randYaw);
+                            const fq = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), Math.PI / 2);
+                            const rq = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), randRoll);
+                            const geo = new THREE.TorusGeometry(4.2, 0.18, 6, 20, Math.PI * 0.85);
+                            const mat = new THREE.MeshBasicMaterial({
+                                color: skill.color, transparent: true, opacity: 0.9, side: THREE.DoubleSide, blending: THREE.AdditiveBlending
+                            });
+                            const m = new THREE.Mesh(geo, mat);
+                            m.position.set(center.x + (Math.random()-0.5)*14, 2 + Math.random()*8, center.z + (Math.random()-0.5)*14);
+                            m.quaternion.copy(q).multiply(fq).multiply(rq);
+                            scene.add(m);
+                            slashEffects.push({ mesh: m, vel: new THREE.Vector3(), life: 0.32, maxLife: 0.32, grow: 1.8 });
+                        }
+
+                        hitCircularArea(center, radius, new THREE.Vector3(0, 1, 0), 1.65, true, true);
+                        shakeIntensity = 1.35;
+                        hitstopTimer = 0.07;
+                        isBusy = false;
+                    }, 260);
+                    break;
+
+                case 6: // 地裂：刀を地面に刺し、それと同時に地面を広範囲にわたって多少細かく切断（向きはランダム）
+                    triggerCutin('地裂', skill.hex);
+                    isBusy = true;
+                    startMotion('slam', 0.45);
+                    triggerFlash(0.45);
+                    sfx.playBoom(1.25);
+                    sfx.playSlash(0.5, 0.45);
+
+                    const gCenter = samurai.position.clone();
+                    const gRadius = 26;
+
+                    // ランダムな向きで地面を細かく走る亀裂ラインを生成
+                    for (let i = 0; i < 22; i++) {
+                        const randAngle = Math.random() * Math.PI * 2;
+                        const innerR = 0.5 + Math.random() * 5;
+                        const outerR = innerR + 6 + Math.random() * (gRadius - innerR);
+                        const p1 = new THREE.Vector3(gCenter.x + Math.cos(randAngle) * innerR, 0.12, gCenter.z + Math.sin(randAngle) * innerR);
+                        const p2 = new THREE.Vector3(gCenter.x + Math.cos(randAngle) * outerR, 0.12, gCenter.z + Math.sin(randAngle) * outerR);
+                        spawnSlashLine(p1, p2, skill.color, 0.22, 0.48);
+                    }
+
+                    // 広範囲の地形切り出し・動的変形＆周辺建物切断
+                    hitCircularArea(gCenter, gRadius, new THREE.Vector3(0, 1, 0), 1.7, true, true);
+                    spawnSparks(gCenter.clone().add(new THREE.Vector3(0, 0.5, 0)), 28, 0xf97316);
+                    shakeIntensity = 1.65;
+                    hitstopTimer = 0.08;
+                    setTimeout(() => { isBusy = false; }, 320);
+                    break;
+            }
+        }
+
+        // ダッシュ斬り終了時の横斬り発動
+        function finishDashSlash() {
+            samurai.updateMatrixWorld();
+            const skill = SKILLS[3];
+            const fwd = dashState.dir.clone();
+            sfx.playSlash(0.85, 0.32);
+            sfx.playBoom(0.85);
+            startMotion('dash_slash_h', 0.32);
+            spawnSlashWave(new THREE.Vector3(0, 1.55, -2.8), 0.05, 2.3, 1.9, skill.color, new THREE.Vector3(0, 0, -42), 0.32);
+            hitForwardCorridor(samurai.position, fwd, 16, 9.5, fwd, 1.55, false, true);
+            shakeIntensity = 0.85;
+            hitstopTimer = 0.05;
+        }
+
+        /* =========================================================
+           12. 操作系（バーチャルパッド、カメラ回転、扇状ラジアルメニュー）
+           ========================================================= */
+        const joystickZone = document.getElementById('joystick-zone');
+        const joystickKnob = document.getElementById('joystick-knob');
+        let joyActive = false, joyId = null;
+        let joyOrigin = { x: 0, y: 0 };
+        let joyVec = { x: 0, y: 0 };
+
+        joystickZone.addEventListener('pointerdown', (e) => {
+            e.stopPropagation();
+            sfx.init();
+            joyActive = true;
+            joyId = e.pointerId;
+            const rect = joystickZone.getBoundingClientRect();
+            joyOrigin = { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
+            joystickZone.setPointerCapture(e.pointerId);
+            updateJoystick(e.clientX, e.clientY);
+        });
+
+        joystickZone.addEventListener('pointermove', (e) => {
+            if (!joyActive || e.pointerId !== joyId) return;
+            updateJoystick(e.clientX, e.clientY);
+        });
+
+        function endJoystick(e) {
+            if (e.pointerId !== joyId) return;
+            joyActive = false; joyId = null;
+            joyVec = { x: 0, y: 0 };
+            joystickKnob.style.transform = 'translate(0px, 0px)';
+        }
+        joystickZone.addEventListener('pointerup', endJoystick);
+        joystickZone.addEventListener('pointercancel', endJoystick);
+
+        function updateJoystick(cx, cy) {
+            const maxR = 44;
+            let dx = cx - joyOrigin.x;
+            let dy = cy - joyOrigin.y;
+            const dist = Math.hypot(dx, dy);
+            if (dist > maxR) {
+                dx = (dx / dist) * maxR;
+                dy = (dy / dist) * maxR;
+            }
+            joyVec.x = dx / maxR;
+            joyVec.y = dy / maxR;
+            joystickKnob.style.transform = `translate(${dx}px, ${dy}px)`;
+        }
+
+        let camYaw = 0;
+        let camPitch = 0.34;
+        let camDragId = null;
+        let lastCamPos = { x: 0, y: 0 };
+
+        window.addEventListener('pointerdown', (e) => {
+            if (e.target.closest('#joystick-zone, #btn-attack, #btn-skill-select, #btn-mute, #orientation-warning')) return;
+            sfx.init();
+            camDragId = e.pointerId;
+            lastCamPos = { x: e.clientX, y: e.clientY };
+        });
+
+        window.addEventListener('pointermove', (e) => {
+            if (e.pointerId !== camDragId) return;
+            const dx = e.clientX - lastCamPos.x;
+            const dy = e.clientY - lastCamPos.y;
+            lastCamPos = { x: e.clientX, y: e.clientY };
+            camYaw -= dx * 0.0065;
+            camPitch = Math.max(0.12, Math.min(0.95, camPitch + dy * 0.005));
+        });
+
+        window.addEventListener('pointerup', (e) => {
+            if (e.pointerId === camDragId) camDragId = null;
+        });
+
+        const btnAttack = document.getElementById('btn-attack');
+        btnAttack.addEventListener('pointerdown', (e) => {
+            e.stopPropagation();
+            btnAttack.classList.add('pressed');
+            executeAttack();
+        });
+        btnAttack.addEventListener('pointerup', () => btnAttack.classList.remove('pressed'));
+        btnAttack.addEventListener('pointercancel', () => btnAttack.classList.remove('pressed'));
+
+        const btnSkillSelect = document.getElementById('btn-skill-select');
+        const radialMenu = document.getElementById('radial-menu');
+        const radialItems = [];
+        let radialActive = false, radialPointerId = null;
+        let hoveredSkillId = currentSkillId;
+
+        SKILLS.forEach((s) => {
+            const el = document.createElement('div');
+            el.className = 'radial-item';
+            el.innerHTML = `<span class="num">${s.id + 1}</span><div class="name">${s.name}</div><div class="type">${s.type}</div>`;
+            radialMenu.appendChild(el);
+            radialItems.push(el);
+        });
+
+        function selectSkill(id) {
+            currentSkillId = id;
+            const s = SKILLS[id];
+            document.getElementById('active-skill-name').textContent = s.name;
+            document.getElementById('btn-attack-sub').textContent = s.name;
+            bladeMat.emissive.setHex(s.color);
+            sfx.playSelect();
+        }
+
+        function layoutRadialMenu(cx, cy) {
+            const radius = Math.min(window.innerWidth, window.innerHeight) * 0.34;
+            const clampedR = Math.max(120, Math.min(185, radius));
+            const startAngle = Math.PI * 0.98;
+            const endAngle = Math.PI * 1.48;
+            radialItems.forEach((el, i) => {
+                const t = i / (SKILLS.length - 1);
+                const angle = startAngle + (endAngle - startAngle) * t;
+                const x = cx + Math.cos(angle) * clampedR;
+                const y = cy + Math.sin(angle) * clampedR;
+                el.style.left = `${x}px`;
+                el.style.top = `${y}px`;
+                el.dataset.cx = x;
+                el.dataset.cy = y;
+            });
+        }
+
+        btnSkillSelect.addEventListener('pointerdown', (e) => {
+            e.stopPropagation();
+            sfx.init();
+            radialActive = true;
+            radialPointerId = e.pointerId;
+            btnSkillSelect.classList.add('active');
+            radialMenu.classList.add('open');
+            const rect = btnSkillSelect.getBoundingClientRect();
+            layoutRadialMenu(rect.left + rect.width / 2, rect.top + rect.height / 2);
+            hoveredSkillId = currentSkillId;
+            highlightRadial(e.clientX, e.clientY);
+            btnSkillSelect.setPointerCapture(e.pointerId);
+        });
+
+        btnSkillSelect.addEventListener('pointermove', (e) => {
+            if (!radialActive || e.pointerId !== radialPointerId) return;
+            highlightRadial(e.clientX, e.clientY);
+        });
+
+        function highlightRadial(px, py) {
+            let bestId = currentSkillId;
+            let minDist = 75;
+            radialItems.forEach((el, idx) => {
+                const cx = parseFloat(el.dataset.cx);
+                const cy = parseFloat(el.dataset.cy);
+                const d = Math.hypot(px - cx, py - cy);
+                if (d < minDist) {
+                    minDist = d;
+                    bestId = idx;
+                }
+            });
+            hoveredSkillId = bestId;
+            radialItems.forEach((el, idx) => el.classList.toggle('hovered', idx === hoveredSkillId));
+        }
+
+        function closeRadial(e) {
+            if (!radialActive || e.pointerId !== radialPointerId) return;
+            radialActive = false; radialPointerId = null;
+            btnSkillSelect.classList.remove('active');
+            radialMenu.classList.remove('open');
+            selectSkill(hoveredSkillId);
+        }
+        btnSkillSelect.addEventListener('pointerup', closeRadial);
+        btnSkillSelect.addEventListener('pointercancel', closeRadial);
+
+        const keys = {};
+        window.addEventListener('keydown', (e) => {
+            keys[e.code] = true;
+            if (e.code === 'Space') { e.preventDefault(); executeAttack(); }
+            if (e.key >= '1' && e.key <= '7') selectSkill(parseInt(e.key) - 1);
+        });
+        window.addEventListener('keyup', (e) => { keys[e.code] = false; });
+
+        document.getElementById('btn-mute').addEventListener('click', () => {
+            isMuted = !isMuted;
+            document.getElementById('icon-sound-on').style.display = isMuted ? 'none' : 'block';
+            document.getElementById('icon-sound-off').style.display = isMuted ? 'block' : 'none';
+        });
+        document.getElementById('btn-dismiss-orient').addEventListener('click', () => {
+            document.getElementById('orientation-warning').style.display = 'none';
+        });
+
+        /* =========================================================
+           13. メインループ（物理ダッシュ・多関節モーション・破片・描画）
+           ========================================================= */
+        const clock = new THREE.Clock();
+        let walkTime = 0;
+
+        function animate() {
+            requestAnimationFrame(animate);
+            let dt = Math.min(clock.getDelta(), 0.05);
+
+            if (hitstopTimer > 0) {
+                hitstopTimer -= dt;
+                renderer.render(scene, camera);
+                return;
+            }
+
+            // ダッシュ斬りの物理加減速処理（サイン波＋減速カーブでなめらかに加速＆減速）
+            if (dashState.active) {
+                dashState.elapsed += dt;
+                const progress = Math.min(1, dashState.elapsed / dashState.duration);
+                // 前半加速・後半しっかり減速する物理カーブ
+                const speedFactor = Math.sin(progress * Math.PI) * (1.25 - progress * 0.55);
+                const curSpeed = dashState.maxSpeed * Math.max(0.12, speedFactor);
+
+                samurai.position.addScaledVector(dashState.dir, curSpeed * dt);
+                bodyGroup.rotation.x = 0.34 * (1 - progress * 0.4);
+                cape.rotation.x = 0.75;
+                updateChunks();
+
+                if (progress >= 1 && !dashState.slashed) {
+                    dashState.slashed = true;
+                    dashState.active = false;
+                    finishDashSlash();
+                }
+            } else {
+                // 通常移動
+                let moveX = joyVec.x;
+                let moveZ = joyVec.y;
+                if (keys['KeyW'] || keys['ArrowUp']) moveZ -= 1;
+                if (keys['KeyS'] || keys['ArrowDown']) moveZ += 1;
+                if (keys['KeyA'] || keys['ArrowLeft']) moveX -= 1;
+                if (keys['KeyD'] || keys['ArrowRight']) moveX += 1;
+
+                const moveLen = Math.hypot(moveX, moveZ);
+                if (moveLen > 0.05 && !isBusy) {
+                    const nx = moveX / Math.max(1, moveLen);
+                    const nz = moveZ / Math.max(1, moveLen);
+                    const speed = 15.5;
+                    const sinY = Math.sin(camYaw);
+                    const cosY = Math.cos(camYaw);
+                    const vx = (nx * cosY + nz * sinY) * speed;
+                    const vz = (-nx * sinY + nz * cosY) * speed;
+
+                    samurai.position.x += vx * dt;
+                    samurai.position.z += vz * dt;
+                    samurai.rotation.y = Math.atan2(-vx, -vz);
+
+                    walkTime += dt * 13;
+                    bodyGroup.position.y = Math.abs(Math.sin(walkTime)) * 0.14;
+                    bodyGroup.rotation.x = 0.14;
+                    cape.rotation.x = 0.38 + Math.sin(walkTime) * 0.08;
+                    updateChunks();
+                } else {
+                    bodyGroup.position.y *= 0.85;
+                    bodyGroup.rotation.x *= 0.85;
+                    cape.rotation.x += (0.22 - cape.rotation.x) * 0.15;
+                }
+            }
+
+            // 作り込んだ侍モーション更新
+            if (attackAnimTimer > 0) {
+                attackAnimTimer -= dt;
+                const p = 1 - Math.max(0, attackAnimTimer / attackAnimDuration); // 0 -> 1
+
+                if (attackAnimType === 'slash_h') {
+                    // 右から左へ鋭く薙ぎ払う横斬り
+                    const swing = -1.7 + p * 3.2;
+                    bodyGroup.rotation.y = 0.45 - p * 0.9;
+                    swordArmPivot.rotation.set(0.15, swing, 1.35);
+                    leftArmPivot.rotation.set(-0.3, 0.2, -0.3);
+                } else if (attackAnimType === 'slash_v') {
+                    // 頭上から振り下ろす大上段の縦斬り
+                    const pitch = p < 0.35 ? (-2.6 + (p / 0.35) * 0.6) : (-2.0 + ((p - 0.35) / 0.65) * 3.1);
+                    bodyGroup.rotation.x = p < 0.35 ? -0.15 : p * 0.38;
+                    swordArmPivot.rotation.set(pitch, 0.1, 0.05);
+                    leftArmPivot.rotation.set(-0.6, 0.15, -0.2);
+                } else if (attackAnimType === 'dash_run') {
+                    // 刀を腰横に構えて突進
+                    bodyGroup.rotation.y = -0.35;
+                    swordArmPivot.rotation.set(-0.4, -0.8, 1.1);
+                    leftArmPivot.rotation.set(-0.5, 0.4, -0.25);
+                } else if (attackAnimType === 'dash_slash_h') {
+                    // 突進終了と同時に強烈な横斬りフォロースルー
+                    bodyGroup.rotation.y = 0.55 - p * 1.1;
+                    swordArmPivot.rotation.set(0.1, -1.8 + p * 3.5, 1.45);
+                } else if (attackAnimType === 'iai_stance') {
+                    // 腰を落とし柄に手をかける居合の構え
+                    bodyGroup.position.y = -0.35;
+                    bodyGroup.rotation.y = -0.5;
+                    headGroup.rotation.y = 0.5;
+                    swordArmPivot.rotation.set(0.25, 0.85, -0.35);
+                    leftArmPivot.rotation.set(-0.45, 0.6, -0.2);
+                } else if (attackAnimType === 'iai_cut') {
+                    // 抜刀一閃の残心
+                    bodyGroup.position.y = -0.15;
+                    bodyGroup.rotation.y = 0.65;
+                    headGroup.rotation.y = -0.4;
+                    swordArmPivot.rotation.set(0.15, -1.5, 1.3);
+                } else if (attackAnimType === 'hyakusen') {
+                    // 高速旋回しながらの百閃
+                    bodyGroup.rotation.y += dt * 28;
+                    swordArmPivot.rotation.set(-0.5 + Math.sin(p * 20) * 0.8, p * 12, 1.2);
+                } else if (attackAnimType === 'slam') {
+                    // 刀を地面へ突き刺す地裂モーション
+                    const plunge = p < 0.3 ? (-1.2 - p * 3) : (-2.35);
+                    bodyGroup.position.y = p < 0.3 ? 0.15 : -0.32;
+                    bodyGroup.rotation.x = p < 0.3 ? -0.1 : 0.42;
+                    swordArmPivot.rotation.set(plunge, 0, -0.1);
+                    leftArmPivot.rotation.set(-0.7, 0.2, -0.3);
+                }
+            } else {
+                // アイドル姿勢へ滑らかに復帰
+                bodyGroup.rotation.y += (0 - bodyGroup.rotation.y) * 0.18;
+                headGroup.rotation.y += (0 - headGroup.rotation.y) * 0.18;
+                swordArmPivot.rotation.x += (0.2 - swordArmPivot.rotation.x) * 0.18;
+                swordArmPivot.rotation.y += (0.1 - swordArmPivot.rotation.y) * 0.18;
+                swordArmPivot.rotation.z += (-0.2 - swordArmPivot.rotation.z) * 0.18;
+                leftArmPivot.rotation.x += (0.1 - leftArmPivot.rotation.x) * 0.18;
+                leftArmPivot.rotation.y += (0 - leftArmPivot.rotation.y) * 0.18;
+                leftArmPivot.rotation.z += (0.15 - leftArmPivot.rotation.z) * 0.18;
+            }
+
+            // 破片の剛体物理シミュレーション
+            for (let i = debrisList.length - 1; i >= 0; i--) {
+                const d = debrisList[i];
+                d.life -= dt;
+                d.vel.y -= 28 * dt;
+                d.mesh.position.addScaledVector(d.vel, dt);
+                d.mesh.rotation.x += d.rotVel.x * dt;
+                d.mesh.rotation.y += d.rotVel.y * dt;
+                d.mesh.rotation.z += d.rotVel.z * dt;
+
+                if (d.mesh.position.y < d.groundY) {
+                    d.mesh.position.y = d.groundY;
+                    d.vel.y *= -0.32;
+                    d.vel.x *= 0.72;
+                    d.vel.z *= 0.72;
+                    d.rotVel.multiplyScalar(0.7);
+                }
+
+                if (d.life <= 0) {
+                    scene.remove(d.mesh);
+                    debrisList.splice(i, 1);
+                }
+            }
+
+            // 斬撃エフェクト更新
+            for (let i = slashEffects.length - 1; i >= 0; i--) {
+                const e = slashEffects[i];
+                e.life -= dt;
+                e.mesh.position.addScaledVector(e.vel, dt);
+                const r = Math.max(0, e.life / e.maxLife);
+                e.mesh.material.opacity = r;
+                if (e.grow > 0.2) {
+                    e.mesh.scale.multiplyScalar(1 + dt * e.grow);
+                }
+                if (e.life <= 0) {
+                    scene.remove(e.mesh);
+                    slashEffects.splice(i, 1);
+                }
+            }
+
+            // 火花更新
+            for (let i = sparksList.length - 1; i >= 0; i--) {
+                const sp = sparksList[i];
+                sp.life -= dt;
+                sp.vel.y -= 24 * dt;
+                sp.mesh.position.addScaledVector(sp.vel, dt);
+                if (sp.life <= 0) {
+                    scene.remove(sp.mesh);
+                    sparksList.splice(i, 1);
+                }
+            }
+
+            // カメラ追従 & シェイク
+            const camDist = 11.5;
+            const targetPos = new THREE.Vector3(
+                samurai.position.x + Math.sin(camYaw) * Math.cos(camPitch) * camDist,
+                samurai.position.y + 2.4 + Math.sin(camPitch) * camDist,
+                samurai.position.z + Math.cos(camYaw) * Math.cos(camPitch) * camDist
+            );
+            camera.position.lerp(targetPos, 0.16);
+
+            if (shakeIntensity > 0.01) {
+                camera.position.x += (Math.random() - 0.5) * shakeIntensity;
+                camera.position.y += (Math.random() - 0.5) * shakeIntensity;
+                shakeIntensity *= 0.86;
+            } else {
+                shakeIntensity = 0;
+            }
+
+            camera.lookAt(samurai.position.x, samurai.position.y + 1.8, samurai.position.z);
+            dirLight.position.set(samurai.position.x + 50, 75, samurai.position.z - 40);
+            dirLight.target = samurai;
+
+            renderer.render(scene, camera);
+        }
+
+        window.addEventListener('resize', () => {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        });
+
+        window.onload = function () {
+            animate();
+        };
+    </script>
+</body>
+</html>
