@@ -1,0 +1,1202 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>キャベツ千切り工場 3D - 育成＆経営版</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.min.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=M+PLUS+Rounded+1c:wght@700;900&display=swap" rel="stylesheet">
+    <style>
+        body {
+            margin: 0;
+            overflow: hidden;
+            font-family: 'M PLUS Rounded 1c', sans-serif;
+            background-color: #1e293b;
+            touch-action: manipulation;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+        #canvas-container {
+            position: fixed;
+            inset: 0;
+            width: 100vw;
+            height: 100vh;
+            z-index: 1;
+        }
+        .ui-layer {
+            position: fixed;
+            inset: 0;
+            z-index: 10;
+            pointer-events: none;
+        }
+        .interactive {
+            pointer-events: auto;
+        }
+        .pop-text {
+            animation: floatUp 1.25s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+            text-shadow: 0 3px 0 rgba(0,0,0,0.75), 0 0 14px rgba(250,204,21,0.85);
+        }
+        @keyframes floatUp {
+            0% { transform: translate(-50%, 0) scale(0.6); opacity: 0; }
+            18% { transform: translate(-50%, -26px) scale(1.25); opacity: 1; }
+            78% { transform: translate(-50%, -74px) scale(1.0); opacity: 1; }
+            100% { transform: translate(-50%, -105px) scale(0.9); opacity: 0; }
+        }
+        .rare-pop {
+            animation: rareFloat 1.7s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+            text-shadow: 0 4px 0 rgba(0,0,0,0.85), 0 0 24px rgba(255,255,255,0.9);
+        }
+        @keyframes rareFloat {
+            0% { transform: translate(-50%, 0) scale(0.4) rotate(-4deg); opacity: 0; }
+            15% { transform: translate(-50%, -35px) scale(1.45) rotate(2deg); opacity: 1; }
+            80% { transform: translate(-50%, -85px) scale(1.1) rotate(0deg); opacity: 1; }
+            100% { transform: translate(-50%, -120px) scale(0.95); opacity: 0; }
+        }
+        .cut-flash {
+            animation: flashAnim 0.09s ease-out;
+        }
+        @keyframes flashAnim {
+            0% { transform: scale(1.12); }
+            100% { transform: scale(1.0); }
+        }
+        /* モーダル内スクロールバー */
+        .custom-scroll::-webkit-scrollbar { width: 6px; }
+        .custom-scroll::-webkit-scrollbar-track { background: rgba(15, 23, 42, 0.4); border-radius: 99px; }
+        .custom-scroll::-webkit-scrollbar-thumb { background: rgba(148, 163, 184, 0.6); border-radius: 99px; }
+    </style>
+</head>
+<body>
+
+    <div id="canvas-container"></div>
+
+    <!-- ゲームUIオーバーレイ -->
+    <div class="ui-layer flex flex-col justify-between p-3 sm:p-5">
+        <!-- 上部ステータスバー -->
+        <div class="flex justify-between items-start gap-2">
+            <!-- 所持金・レベル・称号 -->
+            <div class="bg-slate-900/80 backdrop-blur-md border-2 border-emerald-400/60 rounded-2xl px-3.5 py-2 text-white shadow-xl min-w-[165px] sm:min-w-[210px]">
+                <div class="flex items-center gap-1.5 mb-0.5">
+                    <span id="player-title-badge" class="text-[10px] bg-amber-500/20 border border-amber-400/60 text-amber-300 font-black px-2 py-0.5 rounded-full">千切り初心者</span>
+                    <span id="title-bonus-label" class="text-[10px] text-emerald-300 font-bold">+0%</span>
+                </div>
+                <div id="total-money" class="text-xl sm:text-3xl font-black text-amber-300 leading-none">¥0</div>
+                <div class="flex items-center justify-between text-[11px] text-slate-300 mt-1.5 gap-2">
+                    <span id="player-level-text" class="font-black text-lime-300">Lv.1</span>
+                    <span id="cut-speed-text" class="font-bold text-sky-300">10回/秒</span>
+                    <span id="shift-info">出荷: 0</span>
+                </div>
+                <!-- 経験値バー -->
+                <div class="w-full h-1.5 bg-slate-700 rounded-full mt-1 overflow-hidden">
+                    <div id="xp-bar" class="h-full bg-gradient-to-r from-lime-400 to-emerald-400 w-0 transition-all duration-150"></div>
+                </div>
+            </div>
+
+            <!-- 現在のカット数・レア度・予想金額 -->
+            <div id="cut-badge" class="bg-slate-900/80 backdrop-blur-md border-2 border-white/30 rounded-2xl px-3.5 py-2 text-center text-white shadow-xl transition-transform">
+                <div class="flex items-center justify-center gap-1.5">
+                    <span id="rarity-badge" class="text-[10px] font-black px-2 py-0.5 rounded-full bg-emerald-600 text-white">普通</span>
+                    <span class="text-[11px] text-slate-300 font-bold">今回の細かさ</span>
+                </div>
+                <div class="flex items-baseline justify-center gap-1 mt-0.5">
+                    <span id="cut-count" class="text-2xl sm:text-4xl font-black text-white leading-none">0</span>
+                    <span class="text-xs sm:text-sm font-bold text-slate-300">カット</span>
+                </div>
+                <div class="flex items-center justify-center gap-2 mt-0.5">
+                    <span id="rank-label" class="text-[11px] font-black text-lime-400">荒切り</span>
+                    <span id="est-price" class="text-[11px] font-bold text-amber-200">予想 ¥50</span>
+                </div>
+            </div>
+
+            <!-- 右上：サウンド＆給与タイマー -->
+            <div class="flex flex-col items-end gap-1.5">
+                <div class="flex gap-1.5">
+                    <button id="save-btn" class="interactive bg-slate-900/80 hover:bg-slate-800 active:scale-95 backdrop-blur-md border-2 border-emerald-400/40 rounded-full px-2.5 h-10 flex items-center justify-center text-xs font-black text-emerald-300 shadow-xl transition cursor-pointer" title="手動セーブ">
+                        💾 保存
+                    </button>
+                    <button id="mute-btn" class="interactive bg-slate-900/80 hover:bg-slate-800 active:scale-95 backdrop-blur-md border-2 border-white/30 rounded-full w-10 h-10 flex items-center justify-center text-lg shadow-xl transition cursor-pointer" title="サウンド切替">
+                        🔊
+                    </button>
+                </div>
+                <div id="payroll-box" class="bg-slate-900/80 backdrop-blur-md border border-rose-400/40 rounded-xl px-2.5 py-1 text-right text-[10px] text-white shadow-lg">
+                    <div class="text-rose-300 font-bold">次回の給料まで</div>
+                    <div class="font-black text-xs"><span id="payroll-timer">60</span>秒 / <span id="payroll-cost" class="text-rose-300">¥0</span></div>
+                </div>
+            </div>
+        </div>
+
+        <!-- 中央左右のサイドボタン -->
+        <div class="flex justify-between items-center my-auto w-full pointer-events-none">
+            <!-- 左側：人材ボタン -->
+            <div class="flex flex-col gap-2 pointer-events-auto">
+                <button id="open-staff-btn" class="bg-indigo-600/90 hover:bg-indigo-500 active:scale-95 border-2 border-indigo-300 text-white rounded-2xl px-3 py-2.5 shadow-xl flex flex-col items-center min-w-[68px] transition cursor-pointer">
+                    <span class="text-xl">👨‍🍳</span>
+                    <span class="text-[11px] font-black">人材</span>
+                    <span id="staff-count-badge" class="text-[9px] bg-indigo-900/80 px-1.5 rounded-full mt-0.5">0人</span>
+                </button>
+            </div>
+
+            <!-- ポップアップ表示エリア -->
+            <div id="popup-container" class="relative flex-1 h-36 flex items-center justify-center pointer-events-none"></div>
+
+            <!-- 右側：ショップ・図鑑・称号/実績ボタン -->
+            <div class="flex flex-col gap-2 pointer-events-auto">
+                <button id="open-shop-btn" class="bg-amber-600/90 hover:bg-amber-500 active:scale-95 border-2 border-amber-200 text-white rounded-2xl px-3 py-2.5 shadow-xl flex flex-col items-center min-w-[68px] transition cursor-pointer">
+                    <span class="text-xl">🔪</span>
+                    <span class="text-[11px] font-black">ショップ</span>
+                </button>
+                <button id="open-dex-btn" class="bg-teal-600/90 hover:bg-teal-500 active:scale-95 border-2 border-teal-200 text-white rounded-2xl px-3 py-2 shadow-xl flex flex-col items-center min-w-[68px] transition cursor-pointer">
+                    <span class="text-lg">📖</span>
+                    <span class="text-[10px] font-black">図鑑</span>
+                </button>
+                <button id="open-profile-btn" class="bg-purple-600/90 hover:bg-purple-500 active:scale-95 border-2 border-purple-200 text-white rounded-2xl px-3 py-2 shadow-xl flex flex-col items-center min-w-[68px] transition cursor-pointer">
+                    <span class="text-lg">🏆</span>
+                    <span class="text-[10px] font-black">称号/実績</span>
+                </button>
+            </div>
+        </div>
+
+        <!-- 下部ゲージ & カット目盛り -->
+        <div class="w-full max-w-lg mx-auto mb-1">
+            <div class="flex justify-between items-center text-xs font-black text-white drop-shadow mb-1 px-1">
+                <span id="phase-text">全自動カット中...</span>
+                <span class="text-amber-200" id="auto-income-text">自動収益: +¥0/秒</span>
+                <span id="time-text">2.00s</span>
+            </div>
+            <div class="relative w-full h-5 bg-slate-900/80 rounded-full p-1 border-2 border-white/40 shadow-xl overflow-hidden">
+                <div id="slide-gauge" class="h-full w-0 rounded-full bg-gradient-to-r from-lime-400 via-amber-400 to-rose-500 transition-none"></div>
+                <div id="cut-marks" class="absolute inset-0 pointer-events-none"></div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 通知トースト -->
+    <div id="toast-container" class="fixed top-24 left-1/2 -translate-x-1/2 z-50 flex flex-col gap-2 items-center pointer-events-none"></div>
+
+    <!-- タイトル画面 -->
+    <div id="title-screen" class="ui-layer interactive flex items-center justify-center bg-slate-950/60 backdrop-blur-sm p-4 z-40">
+        <div class="bg-white/95 border-4 border-emerald-500 rounded-3xl p-6 sm:p-8 max-w-md w-full text-center shadow-2xl">
+            <div class="inline-block bg-emerald-100 text-emerald-700 font-black text-xs px-3 py-1 rounded-full mb-2">3D 全自動育成＆工場経営</div>
+            <h1 class="text-3xl sm:text-4xl font-black text-slate-800 tracking-tight mb-2">
+                キャベツ<span class="text-emerald-600">千切り</span>工場
+            </h1>
+            <p class="text-sm text-slate-600 font-bold mb-6 leading-relaxed">
+                連打不要の全自動カット育成ゲーム！<br>
+                レベルアップで超高速千切り＆包丁アップグレード。<br>
+                見習いを雇って育て、レアキャベツを制覇しよう！
+            </p>
+            <button id="start-btn" class="w-full py-4 rounded-2xl bg-gradient-to-b from-emerald-400 to-emerald-600 hover:from-emerald-300 hover:to-emerald-500 active:scale-95 text-white font-black text-xl shadow-[0_6px_0_#047857] transition cursor-pointer">
+                工場を稼働する
+            </button>
+            <div id="save-status-hint" class="text-xs text-slate-500 font-bold mt-3"></div>
+        </div>
+    </div>
+
+    <!-- 汎用モーダルオーバーレイ（ショップ・人材・図鑑・称号/実績） -->
+    <div id="modal-overlay" class="fixed inset-0 bg-slate-950/70 backdrop-blur-sm z-30 hidden items-center justify-center p-3 sm:p-5">
+        <div class="bg-slate-900 border-2 border-slate-600 rounded-3xl w-full max-w-xl max-h-[85vh] flex flex-col shadow-2xl overflow-hidden text-white">
+            <!-- ヘッダー -->
+            <div class="flex justify-between items-center px-5 py-3.5 bg-slate-800 border-b border-slate-700">
+                <h2 id="modal-title" class="text-lg sm:text-xl font-black text-amber-300">タイトル</h2>
+                <button id="close-modal-btn" class="w-8 h-8 rounded-full bg-slate-700 hover:bg-slate-600 font-black flex items-center justify-center cursor-pointer">✕</button>
+            </div>
+            <!-- タブバー（必要な画面のみ表示） -->
+            <div id="modal-tabs" class="hidden px-4 pt-3 pb-1 bg-slate-800/60 flex gap-2 border-b border-slate-700"></div>
+            <!-- コンテンツ -->
+            <div id="modal-body" class="p-4 overflow-y-auto custom-scroll flex-1 space-y-3"></div>
+        </div>
+    </div>
+
+    <script>
+        // ==========================================
+        // マスターデータ定義
+        // ==========================================
+        const SAVE_KEY = 'cabbage_factory_3d_save_v1';
+
+        const KNIVES = [
+            { id: 'basic', name: '初期包丁', sharpness: 1.0, price: 0, bladeColor: 0xecf3f8 },
+            { id: 'santoku', name: '三徳包丁', sharpness: 1.5, price: 500, bladeColor: 0xdbeafe },
+            { id: 'gyuto', name: '牛刀', sharpness: 2.5, price: 2000, bladeColor: 0xfef3c7 },
+            { id: 'special', name: '特級包丁', sharpness: 4.0, price: 10000, bladeColor: 0x93c5fd },
+            { id: 'master', name: '名匠の包丁', sharpness: 7.0, price: 50000, bladeColor: 0xfca5a5 },
+            { id: 'legend', name: '伝説の包丁', sharpness: 12.0, price: 250000, bladeColor: 0xfde047 },
+        ];
+
+        const STAFF_TIERS = [
+            { level: 0, name: '見習い', cost: 5000, wagePerMin: 800, incomePerSec: 30, color: 'text-slate-300' },
+            { level: 1, name: '一般職人', cost: 10000, wagePerMin: 2000, incomePerSec: 150, color: 'text-emerald-300' },
+            { level: 2, name: '熟練職人', cost: 15000, wagePerMin: 12000, incomePerSec: 700, color: 'text-sky-300' },
+            { level: 3, name: '名人', cost: 30000, wagePerMin: 50000, incomePerSec: 2500, color: 'text-amber-300' },
+            { level: 4, name: '千切りの達人', cost: 1000000, wagePerMin: 5000, incomePerSec: 5000, color: 'text-rose-400' },
+        ];
+
+        const LEVELUP_WORK_SECONDS = 60; // レベルアップ可能になるまでの稼働時間（秒）
+
+        const LAST_NAMES = ['佐藤','鈴木','高橋','田中','伊藤','渡辺','山本','中村','小林','加藤','吉田','山田','佐々木','山口','松本','井上','木村','林','斎藤','清水','山崎','森','池田','橋本','阿部','石川','山下','中島','石井','小川','前田','岡田','長谷川','藤田','後藤','近藤','村上','遠藤','青木','坂本'];
+        const FIRST_NAMES = ['健太','翔太','蓮','陽翔','大輝','拓海','悠斗','陸','颯太','誠','直樹','翼','大和','匠','亮','湊','葵','結衣','陽菜','凛','咲良','美咲','さくら','花音','彩花','萌','優奈','真由','千尋','玲奈','光','瞬','豪','鉄平','源'];
+
+        const CABBAGE_TYPES = [
+            { id: 'normal', name: '普通', prob: 85.0, duration: 2.0, mult: 1, badgeClass: 'bg-emerald-600 text-white', outerTint: 0xffffff, emissive: 0x000000 },
+            { id: 'silver', name: '銀', prob: 10.0, duration: 1.5, mult: 3, badgeClass: 'bg-slate-300 text-slate-900', outerTint: 0xcbd5e1, emissive: 0x334155 },
+            { id: 'gold', name: '金', prob: 4.0, duration: 1.2, mult: 10, badgeClass: 'bg-amber-400 text-slate-900', outerTint: 0xfacc15, emissive: 0x713f12 },
+            { id: 'rainbow', name: '虹', prob: 0.9, duration: 1.0, mult: 30, badgeClass: 'bg-gradient-to-r from-pink-500 via-yellow-400 to-cyan-400 text-slate-900', outerTint: 0xffffff, emissive: 0x9333ea },
+            { id: 'mythic', name: '神話', prob: 0.1, duration: 0.6, mult: 100, badgeClass: 'bg-gradient-to-r from-rose-600 via-purple-600 to-indigo-600 text-white', outerTint: 0xffd7ff, emissive: 0xbe123c },
+        ];
+
+        const TITLES = [
+            { id: 'beginner', name: '千切り初心者', reqCuts: 1, bonus: 0.00 },
+            { id: 'apprentice', name: '千切り見習い', reqCuts: 100, bonus: 0.05 },
+            { id: 'artisan', name: '千切り職人', reqCuts: 1000, bonus: 0.10 },
+            { id: 'master', name: '千切り名人', reqCuts: 10000, bonus: 0.20 },
+            { id: 'ruler', name: 'キャベツの支配者', reqCuts: 100000, bonus: 0.35 },
+            { id: 'god', name: '千切りの神', reqCuts: 1000000, bonus: 0.50 },
+        ];
+
+        const ACHIEVEMENTS = [
+            { id: 'first_job', name: '初仕事', desc: '初めてお金を獲得', reward: 100 },
+            { id: 'first_hire', name: '初めての雇用', desc: '人材を1人雇う', reward: 1000 },
+            { id: 'manager', name: '経営者', desc: '人材を5人雇う', reward: 10000 },
+            { id: 'meet_silver', name: '銀色の出会い', desc: '銀キャベツを切る', reward: 500 },
+            { id: 'gold_arm', name: '黄金の腕前', desc: '金キャベツを切る', reward: 3000 },
+            { id: 'miracle', name: '奇跡の一刀', desc: '神話キャベツを切る', reward: 50000 },
+            { id: 'millionaire', name: '大富豪', desc: '所持金100万円達成', reward: 100000 },
+            { id: 'fired', name: 'リストラ', desc: '分給不足で解雇を経験', reward: 2000 },
+        ];
+
+        // ==========================================
+        // サウンドエンジン (Web Audio API)
+        // ==========================================
+        class SoundEngine {
+            constructor() { this.ctx = null; this.muted = false; }
+            init() {
+                if (!this.ctx) {
+                    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+                    if (AudioCtx) this.ctx = new AudioCtx();
+                }
+                if (this.ctx && this.ctx.state === 'suspended') this.ctx.resume();
+            }
+            toggleMute() { this.muted = !this.muted; return this.muted; }
+            playChop(cutCount) {
+                if (this.muted || !this.ctx) return;
+                const now = this.ctx.currentTime;
+                const pitchBoost = Math.min(cutCount * 10, 260);
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+                osc.type = 'triangle';
+                osc.frequency.setValueAtTime(220 + pitchBoost * 0.4, now);
+                osc.frequency.exponentialRampToValueAtTime(80, now + 0.035);
+                gain.gain.setValueAtTime(0.16, now);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + 0.04);
+                osc.connect(gain); gain.connect(this.ctx.destination);
+                osc.start(now); osc.stop(now + 0.045);
+            }
+            playCash(isRare = false) {
+                if (this.muted || !this.ctx) return;
+                const now = this.ctx.currentTime;
+                const freqs = isRare ? [1046.5, 1318.5, 1567.98, 2093.0, 2637.02] : [1567.98, 2093.0];
+                freqs.forEach((f, idx) => {
+                    const osc = this.ctx.createOscillator();
+                    const gain = this.ctx.createGain();
+                    osc.type = 'sine';
+                    osc.frequency.setValueAtTime(f, now + idx * 0.045);
+                    gain.gain.setValueAtTime(0.001, now + idx * 0.045);
+                    gain.gain.linearRampToValueAtTime(isRare ? 0.18 : 0.12, now + idx * 0.045 + 0.01);
+                    gain.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.045 + 0.35);
+                    osc.connect(gain); gain.connect(this.ctx.destination);
+                    osc.start(now + idx * 0.045); osc.stop(now + idx * 0.045 + 0.38);
+                });
+            }
+            playLevelUp() {
+                if (this.muted || !this.ctx) return;
+                const now = this.ctx.currentTime;
+                [523.25, 659.25, 783.99, 1046.5].forEach((f, idx) => {
+                    const osc = this.ctx.createOscillator();
+                    const gain = this.ctx.createGain();
+                    osc.type = 'triangle';
+                    osc.frequency.setValueAtTime(f, now + idx * 0.06);
+                    gain.gain.setValueAtTime(0.16, now + idx * 0.06);
+                    gain.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.06 + 0.25);
+                    osc.connect(gain); gain.connect(this.ctx.destination);
+                    osc.start(now + idx * 0.06); osc.stop(now + idx * 0.06 + 0.28);
+                });
+            }
+        }
+        const sfx = new SoundEngine();
+
+        // ==========================================
+        // セーブデータ＆ゲーム状態管理
+        // ==========================================
+        let saveData = {
+            money: 0,
+            totalCuts: 0,
+            completedRounds: 0,
+            level: 1,
+            xp: 0,
+            ownedKnives: ['basic'],
+            equippedKnife: 'basic',
+            employees: [], // { id, name, level, workedSec }
+            discoveredCabbages: {}, // id: count
+            unlockedTitles: ['beginner'],
+            equippedTitle: 'beginner',
+            unlockedAchievements: []
+        };
+
+        function loadGame() {
+            try {
+                const raw = localStorage.getItem(SAVE_KEY);
+                if (raw) {
+                    const parsed = JSON.parse(raw);
+                    saveData = { ...saveData, ...parsed };
+                    document.getElementById('save-status-hint').textContent = `セーブデータあり（所持金 ¥${Math.floor(saveData.money).toLocaleString()} / Lv.${saveData.level}）`;
+                }
+            } catch (e) { console.warn('セーブ読み込みエラー:', e); }
+        }
+
+        function saveGame(showMsg = false) {
+            try {
+                localStorage.setItem(SAVE_KEY, JSON.stringify(saveData));
+                if (showMsg) showToast('💾 セーブしました！', 'bg-emerald-600');
+            } catch (e) { console.warn('セーブ保存エラー:', e); }
+        }
+
+        function getRequiredXp(lvl) { return lvl * 100; }
+        function getCutsPerSecond(lvl) { return 10 + (lvl - 1) * 5; }
+        function getEquippedKnife() { return KNIVES.find(k => k.id === saveData.equippedKnife) || KNIVES[0]; }
+        function getEquippedTitle() { return TITLES.find(t => t.id === saveData.equippedTitle) || TITLES[0]; }
+
+        function generateUniqueName() {
+            const existing = new Set(saveData.employees.map(e => e.name));
+            for (let i = 0; i < 40; i++) {
+                const name = `${LAST_NAMES[Math.floor(Math.random() * LAST_NAMES.length)]} ${FIRST_NAMES[Math.floor(Math.random() * FIRST_NAMES.length)]}`;
+                if (!existing.has(name)) return name;
+            }
+            return `職人 #${Math.floor(1000 + Math.random() * 9000)}`;
+        }
+
+        function checkTitlesAndAchievements() {
+            // 称号解放
+            for (const t of TITLES) {
+                if (!saveData.unlockedTitles.includes(t.id) && saveData.totalCuts >= t.reqCuts) {
+                    saveData.unlockedTitles.push(t.id);
+                    showToast(`👑 新称号解放: ${t.name}`, 'bg-purple-600');
+                }
+            }
+            // 実績解放ヘルパー
+            const unlock = (id) => {
+                if (!saveData.unlockedAchievements.includes(id)) {
+                    const ach = ACHIEVEMENTS.find(a => a.id === id);
+                    if (ach) {
+                        saveData.unlockedAchievements.push(id);
+                        saveData.money += ach.reward;
+                        sfx.playLevelUp();
+                        showToast(`🏆 実績達成: ${ach.name} (+¥${ach.reward.toLocaleString()})`, 'bg-amber-600');
+                    }
+                }
+            };
+            if (saveData.money > 0) unlock('first_job');
+            if (saveData.employees.length >= 1) unlock('first_hire');
+            if (saveData.employees.length >= 5) unlock('manager');
+            if ((saveData.discoveredCabbages['silver'] || 0) > 0) unlock('meet_silver');
+            if ((saveData.discoveredCabbages['gold'] || 0) > 0) unlock('gold_arm');
+            if ((saveData.discoveredCabbages['mythic'] || 0) > 0) unlock('miracle');
+            if (saveData.money >= 1000000) unlock('millionaire');
+        }
+
+        // ==========================================
+        // テクスチャ＆ジオメトリ（オリジナル継承＋レア対応）
+        // ==========================================
+        function createCabbageOuterTextures() {
+            const size = 256;
+            const c = document.createElement('canvas'); c.width = size; c.height = size;
+            const ctx = c.getContext('2d');
+            const grad = ctx.createLinearGradient(0, 0, 0, size);
+            grad.addColorStop(0.0, '#2c6e22'); grad.addColorStop(0.5, '#66ae40'); grad.addColorStop(1.0, '#e5f2c4');
+            ctx.fillStyle = grad; ctx.fillRect(0, 0, size, size);
+            for (let i = 0; i < 60; i++) {
+                ctx.strokeStyle = i % 2 === 0 ? 'rgba(240,255,210,0.28)' : 'rgba(20,60,15,0.22)';
+                ctx.lineWidth = 2 + Math.random() * 4;
+                ctx.beginPath();
+                const sx = Math.random() * size;
+                ctx.moveTo(sx, size);
+                ctx.quadraticCurveTo(sx + (Math.random() - 0.5) * 80, size * 0.5, Math.random() * size, 0);
+                ctx.stroke();
+            }
+            const map = new THREE.CanvasTexture(c);
+            map.colorSpace = THREE.SRGBColorSpace;
+            return { map };
+        }
+
+        function createCabbageCutTexture() {
+            const size = 256;
+            const c = document.createElement('canvas'); c.width = size; c.height = size;
+            const ctx = c.getContext('2d');
+            const cx = size * 0.5, cy = size * 0.96;
+            ctx.fillStyle = '#5c8d38'; ctx.fillRect(0, 0, size, size);
+            for (let r = size * 0.9; r > 15; r -= 10) {
+                const t = r / size;
+                ctx.strokeStyle = `rgb(${Math.floor(245 - t * 140)}, ${Math.floor(250 - t * 70)}, ${Math.floor(220 - t * 150)})`;
+                ctx.lineWidth = 6;
+                ctx.beginPath();
+                ctx.ellipse(cx, cy, r * 0.52, r * 0.92, 0, Math.PI, Math.PI * 2);
+                ctx.stroke();
+            }
+            ctx.fillStyle = '#f8fce8';
+            ctx.beginPath(); ctx.ellipse(cx, cy, 24, 75, 0, Math.PI, Math.PI * 2); ctx.fill();
+            const tex = new THREE.CanvasTexture(c);
+            tex.colorSpace = THREE.SRGBColorSpace;
+            return tex;
+        }
+
+        function createWoodTexture(base, grain) {
+            const size = 256;
+            const c = document.createElement('canvas'); c.width = size; c.height = size;
+            const ctx = c.getContext('2d');
+            ctx.fillStyle = base; ctx.fillRect(0, 0, size, size);
+            ctx.strokeStyle = grain;
+            for (let i = 0; i < 60; i++) {
+                ctx.globalAlpha = 0.1 + Math.random() * 0.15;
+                ctx.lineWidth = 1 + Math.random() * 3;
+                const y = Math.random() * size;
+                ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(size, y + (Math.random() - 0.5) * 10); ctx.stroke();
+            }
+            const tex = new THREE.CanvasTexture(c);
+            tex.colorSpace = THREE.SRGBColorSpace;
+            return tex;
+        }
+
+        function createBeltTexture() {
+            const size = 128;
+            const c = document.createElement('canvas'); c.width = size; c.height = size;
+            const ctx = c.getContext('2d');
+            ctx.fillStyle = '#2d4550'; ctx.fillRect(0, 0, size, size);
+            ctx.fillStyle = '#3f6272';
+            for (let x = 0; x < size; x += 32) ctx.fillRect(x, 0, 12, size);
+            const tex = new THREE.CanvasTexture(c);
+            tex.colorSpace = THREE.SRGBColorSpace;
+            tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+            tex.repeat.set(6, 1);
+            return tex;
+        }
+
+        function createCabbageSliceGeometry(radius, xMin, xMax, xSegs = 4, arcSegs = 18) {
+            const positions = [], normals = [], uvs = [], indices = [], groups = [];
+            const addV = (x, y, z, nx, ny, nz, u, v) => {
+                positions.push(x, y, z); normals.push(nx, ny, nz); uvs.push(u, v);
+                return (positions.length / 3) - 1;
+            };
+            const outerStart = indices.length;
+            const grid = [];
+            for (let ix = 0; ix <= xSegs; ix++) {
+                const x = xMin + (xMax - xMin) * (ix / xSegs);
+                const r = Math.sqrt(Math.max(0.0001, radius * radius - x * x));
+                const row = [];
+                for (let ia = 0; ia <= arcSegs; ia++) {
+                    const ang = (ia / arcSegs) * Math.PI;
+                    const pz = Math.cos(ang) * r, py = Math.sin(ang) * r;
+                    const len = Math.sqrt(x * x + py * py + pz * pz) || 1;
+                    row.push(addV(x, py, pz, x / len, py / len, pz / len, (x / radius) * 0.5 + 0.5, 1 - Math.sin(ang)));
+                }
+                grid.push(row);
+            }
+            for (let ix = 0; ix < xSegs; ix++) {
+                for (let ia = 0; ia < arcSegs; ia++) {
+                    indices.push(grid[ix][ia], grid[ix + 1][ia], grid[ix][ia + 1]);
+                    indices.push(grid[ix + 1][ia], grid[ix + 1][ia + 1], grid[ix][ia + 1]);
+                }
+            }
+            groups.push({ start: outerStart, count: indices.length - outerStart, materialIndex: 0 });
+
+            const buildCap = (xVal, nx, matIdx, flip) => {
+                const start = indices.length;
+                const r = Math.max(0.0005, Math.sqrt(Math.max(0, radius * radius - xVal * xVal)));
+                const cIdx = addV(xVal, 0, 0, nx, 0, 0, 0.5, 0);
+                const ring = [];
+                for (let ia = 0; ia <= arcSegs; ia++) {
+                    const ang = (ia / arcSegs) * Math.PI;
+                    const z = Math.cos(ang) * r, y = Math.sin(ang) * r;
+                    ring.push(addV(xVal, y, z, nx, 0, 0, 0.5 + z / (radius * 2), y / radius));
+                }
+                for (let ia = 0; ia < arcSegs; ia++) {
+                    if (flip) indices.push(cIdx, ring[ia + 1], ring[ia]);
+                    else indices.push(cIdx, ring[ia], ring[ia + 1]);
+                }
+                groups.push({ start, count: indices.length - start, materialIndex: matIdx });
+            };
+            buildCap(xMin, -1, 1, false);
+            buildCap(xMax, 1, 2, true);
+
+            const geo = new THREE.BufferGeometry();
+            geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+            geo.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
+            geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+            geo.setIndex(indices);
+            groups.forEach(g => { if (g.count > 0) geo.addGroup(g.start, g.count, g.materialIndex); });
+            return geo;
+        }
+
+        // ==========================================
+        // Three.js シーン構築
+        // ==========================================
+        const container = document.getElementById('canvas-container');
+        const scene = new THREE.Scene();
+        scene.background = new THREE.Color('#c8dce2');
+        scene.fog = new THREE.Fog('#c8dce2', 12, 28);
+
+        const camera = new THREE.PerspectiveCamera(44, window.innerWidth / window.innerHeight, 0.1, 100);
+        const baseCamPos = new THREE.Vector3(0, 3.6, 5.2);
+        camera.position.copy(baseCamPos);
+        camera.lookAt(0, 0.35, 0);
+
+        const renderer = new THREE.WebGLRenderer({ antialias: true });
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+        renderer.shadowMap.enabled = true;
+        container.appendChild(renderer.domElement);
+
+        scene.add(new THREE.HemisphereLight(0xf6fcff, 0x7a8f85, 1.05));
+        const dirLight = new THREE.DirectionalLight(0xffffff, 1.2);
+        dirLight.position.set(4.5, 9, 5.5);
+        dirLight.castShadow = true;
+        scene.add(dirLight);
+
+        const cabOuterTex = createCabbageOuterTextures();
+        const cabCutTex = createCabbageCutTexture();
+        const boardWoodTex = createWoodTexture('#cfa372', '#8f6234');
+        const handleWoodTex = createWoodTexture('#6e4226', '#331c0e');
+        const beltTex = createBeltTexture();
+
+        const tableMesh = new THREE.Mesh(new THREE.BoxGeometry(24, 0.5, 5.5), new THREE.MeshStandardMaterial({ color: 0xcbd5dc, metalness: 0.7, roughness: 0.3 }));
+        tableMesh.position.set(0, -0.55, 0); tableMesh.receiveShadow = true; scene.add(tableMesh);
+
+        const beltMat = new THREE.MeshStandardMaterial({ map: beltTex, roughness: 0.75 });
+        const beltL = new THREE.Mesh(new THREE.BoxGeometry(8, 0.12, 2.5), beltMat); beltL.position.set(-6.5, -0.24, 0); scene.add(beltL);
+        const beltR = new THREE.Mesh(new THREE.BoxGeometry(8, 0.12, 2.5), beltMat); beltR.position.set(6.5, -0.24, 0); scene.add(beltR);
+
+        const boardMesh = new THREE.Mesh(new THREE.BoxGeometry(4.8, 0.24, 2.8), new THREE.MeshStandardMaterial({ map: boardWoodTex, roughness: 0.65 }));
+        boardMesh.position.set(0, -0.12, 0); boardMesh.receiveShadow = true; boardMesh.castShadow = true; scene.add(boardMesh);
+
+        // 包丁
+        const knifeGroup = new THREE.Group();
+        scene.add(knifeGroup);
+        const bladeMat = new THREE.MeshStandardMaterial({ color: 0xecf3f8, metalness: 0.95, roughness: 0.14 });
+        const bladeMesh = new THREE.Mesh(new THREE.BoxGeometry(0.042, 0.88, 2.3), bladeMat);
+        bladeMesh.position.set(0, 0.44, -0.1); bladeMesh.castShadow = true; knifeGroup.add(bladeMesh);
+        const handleMesh = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.26, 1.15), new THREE.MeshStandardMaterial({ map: handleWoodTex, roughness: 0.55 }));
+        handleMesh.position.set(0, 0.73, 1.8); handleMesh.castShadow = true; knifeGroup.add(handleMesh);
+
+        function applyKnifeVisual() {
+            const k = getEquippedKnife();
+            bladeMat.color.setHex(k.bladeColor);
+            bladeMat.emissive.setHex(k.id === 'legend' ? 0x664d00 : (k.id === 'master' ? 0x330000 : 0x000000));
+        }
+
+        const KNIFE_START_X = -1.35, KNIFE_END_X = 1.35, KNIFE_UP_Y = 1.45, KNIFE_DOWN_Y = 0.0;
+        knifeGroup.position.set(KNIFE_START_X, KNIFE_UP_Y, 0.12);
+
+        // キャベツ
+        const CABBAGE_RADIUS = 1.12;
+        const outerMat = new THREE.MeshStandardMaterial({ map: cabOuterTex.map, roughness: 0.55, metalness: 0.08, side: THREE.DoubleSide });
+        const cutMat = new THREE.MeshStandardMaterial({ map: cabCutTex, roughness: 0.45, side: THREE.DoubleSide });
+        const cabbageMaterials = [outerMat, cutMat, cutMat];
+
+        const activeCabbageGroup = new THREE.Group();
+        scene.add(activeCabbageGroup);
+        let slices = [];
+        let currentCabbageType = CABBAGE_TYPES[0];
+
+        function rollCabbageType() {
+            const r = Math.random() * 100;
+            let acc = 0;
+            for (const t of CABBAGE_TYPES) {
+                acc += t.prob;
+                if (r <= acc) return t;
+            }
+            return CABBAGE_TYPES[0];
+        }
+
+        function resetCabbage(type) {
+            currentCabbageType = type;
+            outerMat.color.setHex(type.outerTint);
+            outerMat.emissive.setHex(type.emissive);
+            outerMat.metalness = type.id === 'silver' || type.id === 'gold' ? 0.65 : 0.05;
+            outerMat.roughness = type.id === 'silver' || type.id === 'gold' ? 0.25 : 0.55;
+
+            slices.forEach(s => { activeCabbageGroup.remove(s.mesh); s.mesh.geometry.dispose(); });
+            slices = [];
+            const geo = createCabbageSliceGeometry(CABBAGE_RADIUS, -CABBAGE_RADIUS, CABBAGE_RADIUS, 10, 20);
+            const mesh = new THREE.Mesh(geo, cabbageMaterials);
+            mesh.castShadow = true; mesh.receiveShadow = true;
+            activeCabbageGroup.add(mesh);
+            slices.push({ xMin: -CABBAGE_RADIUS, xMax: CABBAGE_RADIUS, mesh, offsetX: 0, offsetY: 0, rotZ: 0, vy: 0, targetRotZ: 0, targetOffsetX: 0 });
+        }
+
+        function sliceCabbageAt(cutX) {
+            const MIN_THICK = 0.04;
+            for (let i = 0; i < slices.length; i++) {
+                const s = slices[i];
+                if (cutX > s.xMin + 0.01 && cutX < s.xMax - 0.01) {
+                    activeCabbageGroup.remove(s.mesh); s.mesh.geometry.dispose();
+                    const next = [];
+                    if (cutX - s.xMin >= MIN_THICK) {
+                        const geoL = createCabbageSliceGeometry(CABBAGE_RADIUS, s.xMin, cutX, 2, 16);
+                        const mL = new THREE.Mesh(geoL, cabbageMaterials); mL.castShadow = true;
+                        activeCabbageGroup.add(mL);
+                        next.push({ xMin: s.xMin, xMax: cutX, mesh: mL, offsetX: s.offsetX - 0.03, offsetY: 0.02, rotZ: s.rotZ, vy: 0.9, targetRotZ: s.rotZ + 0.04, targetOffsetX: s.offsetX - 0.06 });
+                    }
+                    if (s.xMax - cutX >= MIN_THICK) {
+                        const geoR = createCabbageSliceGeometry(CABBAGE_RADIUS, cutX, s.xMax, 2, 16);
+                        const mR = new THREE.Mesh(geoR, cabbageMaterials); mR.castShadow = true;
+                        activeCabbageGroup.add(mR);
+                        next.push({ xMin: cutX, xMax: s.xMax, mesh: mR, offsetX: s.offsetX + 0.01, offsetY: 0.01, rotZ: s.rotZ, vy: 0.4, targetRotZ: 0, targetOffsetX: s.offsetX + 0.01 });
+                    }
+                    slices.splice(i, 1, ...next);
+                    break;
+                }
+            }
+        }
+
+        // パーティクル
+        const particles = [];
+        const pGeo = new THREE.BoxGeometry(0.06, 0.022, 0.2);
+        function spawnParticles(x, amount = 4, isRare = false) {
+            const color = currentCabbageType.id === 'gold' ? 0xfacc15 : (currentCabbageType.id === 'silver' ? 0xe2e8f0 : (isRare ? 0xf472b6 : 0xa3e635));
+            const mat = new THREE.MeshStandardMaterial({ color, roughness: 0.4 });
+            for (let i = 0; i < amount; i++) {
+                const m = new THREE.Mesh(pGeo, mat);
+                m.position.set(x + (Math.random() - 0.5) * 0.1, 0.4 + Math.random() * 0.4, (Math.random() - 0.5) * 1.1);
+                scene.add(m);
+                particles.push({ mesh: m, vx: (Math.random() - 0.5) * 2.5, vy: 1.5 + Math.random() * 2.2, vz: (Math.random() - 0.5) * 2.2, life: 0.45 });
+            }
+        }
+
+        // ==========================================
+        // ゲームループ＆UI更新
+        // ==========================================
+        let gameState = 'title';
+        let roundCuts = 0;
+        let slideElapsed = 0;
+        let transElapsed = 0;
+        let autoCutAccum = 0;
+        let knifeChopAnim = 0;
+        let shakeIntensity = 0;
+        let oneSecAccum = 0;
+        let payrollTimer = 60;
+        let autoSaveAccum = 0;
+
+        const elMoney = document.getElementById('total-money');
+        const elTitleBadge = document.getElementById('player-title-badge');
+        const elTitleBonus = document.getElementById('title-bonus-label');
+        const elLevel = document.getElementById('player-level-text');
+        const elSpeed = document.getElementById('cut-speed-text');
+        const elShift = document.getElementById('shift-info');
+        const elXpBar = document.getElementById('xp-bar');
+        const elRarity = document.getElementById('rarity-badge');
+        const elCutCount = document.getElementById('cut-count');
+        const elRank = document.getElementById('rank-label');
+        const elEstPrice = document.getElementById('est-price');
+        const elGauge = document.getElementById('slide-gauge');
+        const elMarks = document.getElementById('cut-marks');
+        const elTimeText = document.getElementById('time-text');
+        const elPhase = document.getElementById('phase-text');
+        const elAutoIncome = document.getElementById('auto-income-text');
+        const elPayrollTimer = document.getElementById('payroll-timer');
+        const elPayrollCost = document.getElementById('payroll-cost');
+        const elStaffBadge = document.getElementById('staff-count-badge');
+
+        function calcTotalAutoIncome() {
+            return saveData.employees.reduce((sum, e) => sum + STAFF_TIERS[e.level].incomePerSec, 0);
+        }
+        function calcTotalPayroll() {
+            return saveData.employees.reduce((sum, e) => sum + STAFF_TIERS[e.level].wagePerMin, 0);
+        }
+        function calcCutReward(cuts) {
+            const knife = getEquippedKnife();
+            const title = getEquippedTitle();
+            const base = Math.max(1, cuts) * 50 * knife.sharpness * currentCabbageType.mult;
+            return Math.floor(base * (1 + title.bonus));
+        }
+
+        function getRank(cuts) {
+            if (cuts >= 35) return { name: '神業千切り', color: '#f43f5e' };
+            if (cuts >= 20) return { name: '匠の千切り', color: '#f59e0b' };
+            if (cuts >= 12) return { name: '極細千切り', color: '#10b981' };
+            return { name: '千切り', color: '#a3e635' };
+        }
+
+        function updateHUD() {
+            elMoney.textContent = `¥${Math.floor(saveData.money).toLocaleString()}`;
+            const t = getEquippedTitle();
+            elTitleBadge.textContent = t.name;
+            elTitleBonus.textContent = `+${Math.round(t.bonus * 100)}%`;
+            elLevel.textContent = `Lv.${saveData.level}`;
+            elSpeed.textContent = `${getCutsPerSecond(saveData.level)}回/秒`;
+            elShift.textContent = `出荷: ${saveData.completedRounds}`;
+            const reqXp = getRequiredXp(saveData.level);
+            elXpBar.style.width = `${Math.min(100, (saveData.xp / reqXp) * 100)}%`;
+
+            elRarity.textContent = currentCabbageType.name;
+            elRarity.className = `text-[10px] font-black px-2 py-0.5 rounded-full ${currentCabbageType.badgeClass}`;
+            elCutCount.textContent = roundCuts;
+            const rank = getRank(roundCuts);
+            elRank.textContent = rank.name;
+            elRank.style.color = rank.color;
+            elEstPrice.textContent = `予想 ¥${calcCutReward(roundCuts).toLocaleString()}`;
+
+            elAutoIncome.textContent = `自動収益: +¥${calcTotalAutoIncome().toLocaleString()}/秒`;
+            elPayrollCost.textContent = `¥${calcTotalPayroll().toLocaleString()}`;
+            elPayrollTimer.textContent = Math.max(0, Math.ceil(payrollTimer));
+            elStaffBadge.textContent = `${saveData.employees.length}人`;
+        }
+
+        function showPopup(text, isRare = false) {
+            const div = document.createElement('div');
+            div.className = `${isRare ? 'rare-pop text-3xl sm:text-5xl text-yellow-200' : 'pop-text text-2xl sm:text-4xl text-amber-300'} absolute left-1/2 top-1/2 font-black whitespace-nowrap`;
+            div.textContent = text;
+            document.getElementById('popup-container').appendChild(div);
+            setTimeout(() => div.remove(), isRare ? 1750 : 1280);
+        }
+
+        function showToast(msg, bgClass = 'bg-slate-800') {
+            const el = document.createElement('div');
+            el.className = `${bgClass} text-white font-black text-xs sm:text-sm px-4 py-2 rounded-full shadow-2xl border border-white/30 transition-all duration-300`;
+            el.textContent = msg;
+            document.getElementById('toast-container').appendChild(el);
+            setTimeout(() => { el.style.opacity = '0'; setTimeout(() => el.remove(), 300); }, 2800);
+        }
+
+        function performAutoChop() {
+            const currentKnifeX = knifeGroup.position.x;
+            const progress = Math.min(slideElapsed / currentCabbageType.duration, 1.0);
+            roundCuts++;
+            saveData.totalCuts++;
+            saveData.xp++;
+            knifeChopAnim = 1.0;
+            shakeIntensity = 0.04;
+
+            // レベルアップ判定
+            const reqXp = getRequiredXp(saveData.level);
+            if (saveData.xp >= reqXp) {
+                saveData.xp -= reqXp;
+                saveData.level++;
+                sfx.playLevelUp();
+                showToast(`🎉 レベルアップ！ Lv.${saveData.level} (${getCutsPerSecond(saveData.level)}回/秒)`, 'bg-emerald-600');
+            }
+
+            sliceCabbageAt(currentKnifeX);
+            if (roundCuts % 2 === 0) spawnParticles(currentKnifeX, 2, currentCabbageType.id !== 'normal');
+            if (elMarks.children.length < 40) {
+                const m = document.createElement('div');
+                m.className = 'absolute top-0 bottom-0 w-0.5 bg-white/80';
+                m.style.left = `${progress * 100}%`;
+                elMarks.appendChild(m);
+            }
+            sfx.playChop(roundCuts);
+            updateHUD();
+        }
+
+        function finishRoundAndCashOut() {
+            gameState = 'shipping';
+            transElapsed = 0;
+            saveData.completedRounds++;
+            const reward = calcCutReward(roundCuts);
+            saveData.money += reward;
+
+            const isRare = currentCabbageType.id !== 'normal';
+            saveData.discoveredCabbages[currentCabbageType.id] = (saveData.discoveredCabbages[currentCabbageType.id] || 0) + 1;
+
+            sfx.playCash(isRare);
+            if (isRare) {
+                showPopup(`★${currentCabbageType.name}キャベツ！ +¥${reward.toLocaleString()}`, true);
+                spawnParticles(0, 24, true);
+            } else {
+                showPopup(`+¥${reward.toLocaleString()}`, false);
+            }
+            checkTitlesAndAchievements();
+            updateHUD();
+        }
+
+        function processPayroll() {
+            if (saveData.employees.length === 0) return;
+            const totalWage = calcTotalPayroll();
+            if (saveData.money >= totalWage) {
+                saveData.money -= totalWage;
+                showToast(`💸 給料支払い: -¥${totalWage.toLocaleString()}`, 'bg-rose-700');
+            } else {
+                // 払える人だけ残し、不足分を自動解雇＋退職金
+                let firedCount = 0;
+                let severanceTotal = 0;
+                while (saveData.employees.length > 0 && saveData.money < calcTotalPayroll()) {
+                    const fired = saveData.employees.pop();
+                    const tier = STAFF_TIERS[fired.level];
+                    const sev = Math.floor(tier.cost * 0.2);
+                    saveData.money += sev;
+                    severanceTotal += sev;
+                    firedCount++;
+                }
+                if (saveData.employees.length > 0) saveData.money -= calcTotalPayroll();
+                if (!saveData.unlockedAchievements.includes('fired')) {
+                    const ach = ACHIEVEMENTS.find(a => a.id === 'fired');
+                    saveData.unlockedAchievements.push('fired');
+                    saveData.money += ach.reward;
+                    showToast(`🏆 実績達成: リストラ (+¥${ach.reward.toLocaleString()})`, 'bg-amber-600');
+                }
+                showToast(`⚠️ 資金不足で${firedCount}人を自動解雇（退職金 +¥${severanceTotal.toLocaleString()}）`, 'bg-red-700');
+            }
+            saveGame(false);
+            if (currentModal === 'staff') renderModal();
+        }
+
+        // ==========================================
+        // モーダルUI（ショップ・人材・図鑑・称号/実績）
+        // ==========================================
+        const modalOverlay = document.getElementById('modal-overlay');
+        const modalTitle = document.getElementById('modal-title');
+        const modalTabs = document.getElementById('modal-tabs');
+        const modalBody = document.getElementById('modal-body');
+        let currentModal = null;
+        let staffSubTab = 'manage'; // 'manage' | 'list'
+        let profileSubTab = 'titles'; // 'titles' | 'achievements'
+
+        function openModal(type) {
+            currentModal = type;
+            modalOverlay.classList.remove('hidden');
+            modalOverlay.classList.add('flex');
+            renderModal();
+        }
+        function closeModal() {
+            currentModal = null;
+            modalOverlay.classList.add('hidden');
+            modalOverlay.classList.remove('flex');
+        }
+        document.getElementById('close-modal-btn').onclick = closeModal;
+        modalOverlay.onclick = (e) => { if (e.target === modalOverlay) closeModal(); };
+
+        function renderModal() {
+            modalTabs.classList.add('hidden');
+            modalTabs.innerHTML = '';
+            modalBody.innerHTML = '';
+
+            if (currentModal === 'shop') {
+                modalTitle.textContent = '🔪 包丁ショップ';
+                KNIVES.forEach(k => {
+                    const owned = saveData.ownedKnives.includes(k.id);
+                    const equipped = saveData.equippedKnife === k.id;
+                    const card = document.createElement('div');
+                    card.className = `flex items-center justify-between p-3.5 rounded-2xl border-2 ${equipped ? 'bg-amber-500/20 border-amber-400' : 'bg-slate-800 border-slate-700'}`;
+                    card.innerHTML = `
+                        <div>
+                            <div class="font-black text-base ${equipped ? 'text-amber-300' : 'text-white'}">${k.name}</div>
+                            <div class="text-xs text-slate-300">切れ味倍率: <span class="text-emerald-300 font-bold">×${k.sharpness.toFixed(1)}</span> (1カット ¥${Math.floor(50 * k.sharpness)})</div>
+                        </div>
+                        <button class="px-4 py-2 rounded-xl font-black text-xs transition cursor-pointer ${equipped ? 'bg-slate-700 text-amber-300 cursor-default' : (owned ? 'bg-emerald-600 hover:bg-emerald-500 text-white' : (saveData.money >= k.price ? 'bg-amber-500 hover:bg-amber-400 text-slate-900' : 'bg-slate-700 text-slate-400'))}">
+                            ${equipped ? '装備中' : (owned ? '装備する' : `¥${k.price.toLocaleString()}`)}
+                        </button>
+                    `;
+                    const btn = card.querySelector('button');
+                    if (!equipped) {
+                        btn.onclick = () => {
+                            if (owned) {
+                                saveData.equippedKnife = k.id;
+                                applyKnifeVisual();
+                                saveGame(false);
+                                renderModal();
+                            } else if (saveData.money >= k.price) {
+                                saveData.money -= k.price;
+                                saveData.ownedKnives.push(k.id);
+                                saveData.equippedKnife = k.id;
+                                applyKnifeVisual();
+                                sfx.playCash(true);
+                                showToast(`🔪 ${k.name}を購入＆装備！`, 'bg-amber-600');
+                                saveGame(false);
+                                updateHUD();
+                                renderModal();
+                            } else {
+                                showToast('お金が足りません！', 'bg-rose-600');
+                            }
+                        };
+                    }
+                    modalBody.appendChild(card);
+                });
+            } else if (currentModal === 'staff') {
+                modalTitle.textContent = '👨‍🍳 人材管理・雇用';
+                modalTabs.classList.remove('hidden');
+                [['manage', '雇用管理'], ['list', 'ランク表']].forEach(([id, label]) => {
+                    const tb = document.createElement('button');
+                    tb.className = `px-4 py-1.5 rounded-t-xl font-black text-xs cursor-pointer ${staffSubTab === id ? 'bg-indigo-600 text-white' : 'bg-slate-700 text-slate-300'}`;
+                    tb.textContent = label;
+                    tb.onclick = () => { staffSubTab = id; renderModal(); };
+                    modalTabs.appendChild(tb);
+                });
+
+                if (staffSubTab === 'manage') {
+                    const apprentice = STAFF_TIERS[0];
+                    const hireBtn = document.createElement('button');
+                    hireBtn.className = `w-full py-3 rounded-2xl font-black text-sm shadow-lg transition cursor-pointer ${saveData.money >= apprentice.cost ? 'bg-indigo-500 hover:bg-indigo-400 text-white' : 'bg-slate-700 text-slate-400'}`;
+                    hireBtn.textContent = `＋ 雇用（見習いを採用：¥${apprentice.cost.toLocaleString()}）`;
+                    hireBtn.onclick = () => {
+                        if (saveData.money >= apprentice.cost) {
+                            saveData.money -= apprentice.cost;
+                            saveData.employees.push({ id: Date.now() + Math.random(), name: generateUniqueName(), level: 0, workedSec: 0 });
+                            sfx.playLevelUp();
+                            checkTitlesAndAchievements();
+                            saveGame(false);
+                            updateHUD();
+                            renderModal();
+                        } else showToast('雇用費が足りません！', 'bg-rose-600');
+                    };
+                    modalBody.appendChild(hireBtn);
+
+                    if (saveData.employees.length === 0) {
+                        modalBody.innerHTML += `<div class="text-center text-slate-400 text-sm py-8 font-bold">まだ社員がいません。<br>「＋雇用」で見習いを採用しましょう！</div>`;
+                    } else {
+                        saveData.employees.forEach(emp => {
+                            const tier = STAFF_TIERS[emp.level];
+                            const nextTier = STAFF_TIERS[emp.level + 1];
+                            const canLevelUp = nextTier && emp.workedSec >= LEVELUP_WORK_SECONDS;
+                            const row = document.createElement('div');
+                            row.className = 'flex items-center justify-between p-3 rounded-2xl bg-slate-800 border border-slate-700';
+                            row.innerHTML = `
+                                <div>
+                                    <div class="font-black text-sm">${emp.name} <span class="text-xs ${tier.color}">[${tier.name}]</span></div>
+                                    <div class="text-[11px] text-slate-300">自動収益: +¥${tier.incomePerSec.toLocaleString()}/秒 ｜ 分給: ¥${tier.wagePerMin.toLocaleString()}</div>
+                                    ${nextTier ? `<div class="text-[10px] text-amber-300 mt-0.5">育成度: ${Math.min(LEVELUP_WORK_SECONDS, Math.floor(emp.workedSec))}/${LEVELUP_WORK_SECONDS}秒</div>` : `<div class="text-[10px] text-rose-400 mt-0.5">最高ランク</div>`}
+                                </div>
+                                ${nextTier ? `<button class="px-3 py-2 rounded-xl font-black text-[11px] cursor-pointer ${canLevelUp && saveData.money >= nextTier.cost ? 'bg-emerald-500 hover:bg-emerald-400 text-white' : 'bg-slate-700 text-slate-400 cursor-not-allowed'}">
+                                    LvUP<br>¥${nextTier.cost.toLocaleString()}
+                                </button>` : ''}
+                            `;
+                            const btn = row.querySelector('button');
+                            if (btn && nextTier) {
+                                btn.onclick = () => {
+                                    if (!canLevelUp) return showToast('まだ育成時間が足りません！', 'bg-slate-700');
+                                    if (saveData.money < nextTier.cost) return showToast('レベルアップ費が足りません！', 'bg-rose-600');
+                                    saveData.money -= nextTier.cost;
+                                    emp.level++;
+                                    emp.workedSec = 0;
+                                    sfx.playLevelUp();
+                                    showToast(`⬆️ ${emp.name}が「${nextTier.name}」に昇格！`, 'bg-emerald-600');
+                                    saveGame(false);
+                                    updateHUD();
+                                    renderModal();
+                                };
+                            }
+                            modalBody.appendChild(row);
+                        });
+                    }
+                } else {
+                    STAFF_TIERS.forEach(t => {
+                        const row = document.createElement('div');
+                        row.className = 'p-3 rounded-2xl bg-slate-800 border border-slate-700 flex justify-between items-center text-xs';
+                        row.innerHTML = `<span class="font-black text-sm ${t.color}">${t.name}</span><div class="text-right text-slate-300">費用: ¥${t.cost.toLocaleString()}<br>分給: ¥${t.wagePerMin.toLocaleString()} / 収益: +¥${t.incomePerSec.toLocaleString()}/秒</div>`;
+                        modalBody.appendChild(row);
+                    });
+                }
+            } else if (currentModal === 'dex') {
+                modalTitle.textContent = '📖 キャベツ図鑑';
+                CABBAGE_TYPES.forEach(t => {
+                    const count = saveData.discoveredCabbages[t.id] || 0;
+                    const row = document.createElement('div');
+                    row.className = 'flex items-center justify-between p-3.5 rounded-2xl bg-slate-800 border border-slate-700';
+                    row.innerHTML = `
+                        <div class="flex items-center gap-3">
+                            <span class="px-2.5 py-1 rounded-full text-xs font-black ${count > 0 ? t.badgeClass : 'bg-slate-700 text-slate-500'}">${count > 0 ? t.name : '？？？'}</span>
+                            <div class="text-xs text-slate-300">出現率: ${t.prob}% ｜ 制限時間: ${t.duration}秒 ｜ 倍率: ×${t.mult}</div>
+                        </div>
+                        <div class="text-xs font-black text-amber-300">${count}回切断</div>
+                    `;
+                    modalBody.appendChild(row);
+                });
+            } else if (currentModal === 'profile') {
+                modalTitle.textContent = '🏆 称号・実績';
+                modalTabs.classList.remove('hidden');
+                [['titles', '称号'], ['achievements', '実績']].forEach(([id, label]) => {
+                    const tb = document.createElement('button');
+                    tb.className = `px-4 py-1.5 rounded-t-xl font-black text-xs cursor-pointer ${profileSubTab === id ? 'bg-purple-600 text-white' : 'bg-slate-700 text-slate-300'}`;
+                    tb.textContent = label;
+                    tb.onclick = () => { profileSubTab = id; renderModal(); };
+                    modalTabs.appendChild(tb);
+                });
+                if (profileSubTab === 'titles') {
+                    modalBody.innerHTML += `<div class="text-xs text-slate-300 font-bold mb-1">累計切断数: <span class="text-amber-300">${saveData.totalCuts.toLocaleString()}</span> 回</div>`;
+                    TITLES.forEach(t => {
+                        const unlocked = saveData.unlockedTitles.includes(t.id);
+                        const equipped = saveData.equippedTitle === t.id;
+                        const row = document.createElement('div');
+                        row.className = `flex items-center justify-between p-3 rounded-2xl border ${equipped ? 'bg-purple-500/20 border-purple-400' : 'bg-slate-800 border-slate-700'}`;
+                        row.innerHTML = `
+                            <div>
+                                <div class="font-black text-sm ${unlocked ? 'text-white' : 'text-slate-500'}">${unlocked ? t.name : '？？？'}</div>
+                                <div class="text-[11px] text-slate-400">条件: 累計${t.reqCuts.toLocaleString()}回切断 ｜ 賃金+${Math.round(t.bonus * 100)}%</div>
+                            </div>
+                            ${unlocked ? `<button class="px-3 py-1.5 rounded-xl text-xs font-black cursor-pointer ${equipped ? 'bg-slate-700 text-purple-300' : 'bg-purple-600 hover:bg-purple-500 text-white'}">${equipped ? '表示中' : 'セット'}</button>` : '<span class="text-xs text-slate-500">未解放</span>'}
+                        `;
+                        const btn = row.querySelector('button');
+                        if (btn && !equipped) {
+                            btn.onclick = () => { saveData.equippedTitle = t.id; saveGame(false); updateHUD(); renderModal(); };
+                        }
+                        modalBody.appendChild(row);
+                    });
+                } else {
+                    ACHIEVEMENTS.forEach(a => {
+                        const done = saveData.unlockedAchievements.includes(a.id);
+                        const row = document.createElement('div');
+                        row.className = `flex items-center justify-between p-3 rounded-2xl border ${done ? 'bg-amber-500/15 border-amber-400/60' : 'bg-slate-800 border-slate-700'}`;
+                        row.innerHTML = `
+                            <div>
+                                <div class="font-black text-sm ${done ? 'text-amber-300' : 'text-slate-400'}">${done ? '✓ ' : ''}${a.name}</div>
+                                <div class="text-[11px] text-slate-400">${a.desc}</div>
+                            </div>
+                            <div class="text-xs font-black ${done ? 'text-emerald-300' : 'text-slate-500'}">報酬 ¥${a.reward.toLocaleString()}</div>
+                        `;
+                        modalBody.appendChild(row);
+                    });
+                }
+            }
+        }
+
+        // ボタンイベント登録
+        document.getElementById('open-shop-btn').onclick = () => openModal('shop');
+        document.getElementById('open-staff-btn').onclick = () => openModal('staff');
+        document.getElementById('open-dex-btn').onclick = () => openModal('dex');
+        document.getElementById('open-profile-btn').onclick = () => openModal('profile');
+        document.getElementById('save-btn').onclick = () => saveGame(true);
+        document.getElementById('mute-btn').onclick = (e) => {
+            e.target.textContent = sfx.toggleMute() ? '🔇' : '🔊';
+        };
+        document.getElementById('start-btn').onclick = () => {
+            sfx.init();
+            document.getElementById('title-screen').classList.add('hidden');
+            applyKnifeVisual();
+            startNewRound();
+        };
+        window.addEventListener('resize', () => {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        });
+
+        function startNewRound() {
+            roundCuts = 0; slideElapsed = 0; autoCutAccum = 0; elMarks.innerHTML = '';
+            resetCabbage(rollCabbageType());
+            activeCabbageGroup.position.set(0, 0, 0);
+            knifeGroup.position.set(KNIFE_START_X, KNIFE_UP_Y, 0.12);
+            gameState = 'sliding';
+            elPhase.textContent = currentCabbageType.id !== 'normal' ? `★${currentCabbageType.name}キャベツ出現！` : '全自動カット中...';
+            updateHUD();
+        }
+
+        // メインループ
+        let lastTime = performance.now();
+        loadGame();
+        resetCabbage(CABBAGE_TYPES[0]);
+        updateHUD();
+
+        function animate(now) {
+            requestAnimationFrame(animate);
+            const dt = Math.min((now - lastTime) / 1000, 0.05);
+            lastTime = now;
+            beltTex.offset.x -= dt * 0.9;
+
+            if (gameState !== 'title') {
+                // 1秒ごとの自動収益＆人材育成カウント
+                oneSecAccum += dt;
+                if (oneSecAccum >= 1.0) {
+                    oneSecAccum -= 1.0;
+                    const inc = calcTotalAutoIncome();
+                    if (inc > 0) saveData.money += inc;
+                    saveData.employees.forEach(e => { e.workedSec += 1; });
+                    checkTitlesAndAchievements();
+                    updateHUD();
+                }
+                // 1分ごとの給料支払い
+                payrollTimer -= dt;
+                if (payrollTimer <= 0) {
+                    payrollTimer = 60;
+                    processPayroll();
+                }
+                // 10秒ごと自動セーブ
+                autoSaveAccum += dt;
+                if (autoSaveAccum >= 10) { autoSaveAccum = 0; saveGame(false); }
+
+                // 虹キャベツのカラー演出
+                if (currentCabbageType.id === 'rainbow') {
+                    outerMat.color.setHSL((now * 0.001) % 1, 0.8, 0.65);
+                }
+
+                if (gameState === 'sliding') {
+                    slideElapsed += dt;
+                    const dur = currentCabbageType.duration;
+                    const progress = Math.min(slideElapsed / dur, 1.0);
+                    knifeGroup.position.x = KNIFE_START_X + (KNIFE_END_X - KNIFE_START_X) * progress;
+                    elGauge.style.width = `${progress * 100}%`;
+                    elTimeText.textContent = `${Math.max(0, dur - slideElapsed).toFixed(2)}s`;
+
+                    // 全自動カット間隔
+                    const interval = 1 / getCutsPerSecond(saveData.level);
+                    autoCutAccum += dt;
+                    if (autoCutAccum >= interval) {
+                        autoCutAccum -= interval;
+                        performAutoChop();
+                    }
+
+                    if (progress >= 1.0) finishRoundAndCashOut();
+                } else if (gameState === 'shipping') {
+                    transElapsed += dt;
+                    activeCabbageGroup.position.x = transElapsed * 12;
+                    knifeGroup.position.x = KNIFE_END_X + (KNIFE_START_X - KNIFE_END_X) * Math.min(transElapsed / 0.4, 1);
+                    if (transElapsed >= 0.42) {
+                        roundCuts = 0; elMarks.innerHTML = '';
+                        resetCabbage(rollCabbageType());
+                        activeCabbageGroup.position.set(-5.8, 0, 0);
+                        gameState = 'arriving'; transElapsed = 0;
+                    }
+                } else if (gameState === 'arriving') {
+                    transElapsed += dt;
+                    const prog = Math.min(transElapsed / 0.25, 1);
+                    activeCabbageGroup.position.x = -5.8 * (1 - (1 - Math.pow(1 - prog, 3)));
+                    if (prog >= 1) {
+                        activeCabbageGroup.position.x = 0; slideElapsed = 0; autoCutAccum = 0;
+                        gameState = 'sliding';
+                        elPhase.textContent = currentCabbageType.id !== 'normal' ? `★${currentCabbageType.name}キャベツ出現！` : '全自動カット中...';
+                        updateHUD();
+                    }
+                }
+            }
+
+            // スライス物理
+            for (const s of slices) {
+                s.offsetX += (s.targetOffsetX - s.offsetX) * Math.min(1, dt * 12);
+                s.rotZ += (s.targetRotZ - s.rotZ) * Math.min(1, dt * 10);
+                if (s.offsetY > 0 || s.vy > 0) {
+                    s.vy -= 14 * dt; s.offsetY += s.vy * dt;
+                    if (s.offsetY < 0) { s.offsetY = 0; s.vy = 0; }
+                }
+                s.mesh.position.set(s.offsetX, s.offsetY, 0);
+                s.mesh.rotation.z = s.rotZ;
+            }
+
+            // 包丁上下アニメーション
+            if (knifeChopAnim > 0) {
+                knifeChopAnim = Math.max(0, knifeChopAnim - dt * 14);
+                knifeGroup.position.y = KNIFE_UP_Y + (KNIFE_DOWN_Y - KNIFE_UP_Y) * Math.sin(knifeChopAnim * Math.PI);
+            } else knifeGroup.position.y = KNIFE_UP_Y;
+
+            // パーティクル
+            for (let i = particles.length - 1; i >= 0; i--) {
+                const p = particles[i];
+                p.life -= dt; p.vy -= 9.8 * dt;
+                p.mesh.position.x += p.vx * dt; p.mesh.position.y += p.vy * dt; p.mesh.position.z += p.vz * dt;
+                if (p.life <= 0) { scene.remove(p.mesh); particles.splice(i, 1); }
+            }
+
+            if (shakeIntensity > 0) {
+                camera.position.set(baseCamPos.x + (Math.random() - 0.5) * shakeIntensity, baseCamPos.y + (Math.random() - 0.5) * shakeIntensity, baseCamPos.z);
+                shakeIntensity = Math.max(0, shakeIntensity - dt * 0.8);
+            } else camera.position.copy(baseCamPos);
+
+            renderer.render(scene, camera);
+        }
+        animate(performance.now());
+    </script>
+</body>
+</html>
