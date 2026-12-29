@@ -1,0 +1,2815 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>斬・無限街 | 3D侍・街破壊アクション</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Noto+Serif+JP:wght@700;900&family=Orbitron:wght@600;800&display=swap');
+
+        * {
+            box-sizing: border-box;
+            user-select: none;
+            -webkit-user-select: none;
+            -webkit-touch-callout: none;
+            touch-action: none;
+        }
+
+        body, html {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            background-color: #0d0c14;
+            font-family: 'Noto Serif JP', serif;
+            color: #f8fafc;
+        }
+
+        #canvas-container {
+            position: fixed;
+            inset: 0;
+            width: 100vw;
+            height: 100vh;
+            z-index: 1;
+        }
+
+        #ui-layer {
+            position: fixed;
+            inset: 0;
+            z-index: 10;
+            pointer-events: none;
+        }
+
+        #hud-top-right {
+            position: absolute;
+            top: 16px;
+            right: 20px;
+            display: flex;
+            flex-direction: column;
+            align-items: flex-end;
+            gap: 8px;
+        }
+
+        .hud-row {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+        }
+
+        .score-box {
+            background: linear-gradient(135deg, rgba(15, 23, 42, 0.8), rgba(30, 10, 20, 0.75));
+            border: 1px solid rgba(255, 60, 80, 0.5);
+            border-right: 4px solid #ff2a4b;
+            padding: 6px 16px;
+            border-radius: 4px;
+            box-shadow: 0 4px 20px rgba(0,0,0,0.5), 0 0 10px rgba(255, 42, 75, 0.2);
+            backdrop-filter: blur(4px);
+            text-align: right;
+        }
+
+        .score-label {
+            font-size: 10px;
+            letter-spacing: 2px;
+            color: #ff8095;
+            font-family: 'Orbitron', sans-serif;
+        }
+
+        .score-value {
+            font-size: 24px;
+            font-weight: 800;
+            font-family: 'Orbitron', sans-serif;
+            color: #fff;
+            text-shadow: 0 0 10px rgba(255, 42, 75, 0.8);
+            line-height: 1.1;
+        }
+
+        .mute-btn {
+            pointer-events: auto;
+            width: 42px;
+            height: 42px;
+            border-radius: 50%;
+            background: rgba(15, 23, 42, 0.8);
+            border: 1px solid rgba(255, 255, 255, 0.25);
+            color: #fff;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            backdrop-filter: blur(4px);
+            transition: transform 0.1s, border-color 0.2s;
+        }
+
+        .mute-btn:active {
+            transform: scale(0.92);
+        }
+
+        .active-skill-banner {
+            background: linear-gradient(90deg, transparent, rgba(220, 38, 38, 0.85));
+            padding: 4px 18px 4px 36px;
+            border-right: 3px solid #fde047;
+            font-size: 16px;
+            font-weight: 900;
+            letter-spacing: 2px;
+            text-shadow: 0 2px 6px rgba(0,0,0,0.8);
+            transition: all 0.2s ease;
+        }
+
+        #hud-top-left {
+            position: absolute;
+            top: 16px;
+            left: 20px;
+            opacity: 0.9;
+        }
+
+        .game-title {
+            font-size: 20px;
+            font-weight: 900;
+            letter-spacing: 3px;
+            color: #fff;
+            text-shadow: 0 0 12px rgba(255, 42, 75, 0.8);
+        }
+
+        .game-subtitle {
+            font-size: 10px;
+            letter-spacing: 2px;
+            color: #cbd5e1;
+            font-family: 'Orbitron', sans-serif;
+        }
+
+        #joystick-zone {
+            position: absolute;
+            bottom: 28px;
+            left: 28px;
+            width: 130px;
+            height: 130px;
+            border-radius: 50%;
+            background: radial-gradient(circle, rgba(255,255,255,0.08) 0%, rgba(15,23,42,0.45) 70%);
+            border: 2px solid rgba(255, 255, 255, 0.25);
+            box-shadow: 0 0 20px rgba(0,0,0,0.4), inset 0 0 15px rgba(255, 42, 75, 0.15);
+            pointer-events: auto;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            backdrop-filter: blur(2px);
+        }
+
+        #joystick-knob {
+            width: 54px;
+            height: 54px;
+            border-radius: 50%;
+            background: radial-gradient(circle at 35% 35%, #ff4d6d, #991b1b);
+            border: 2px solid #fecdd3;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.6), 0 0 15px rgba(255, 42, 75, 0.6);
+            pointer-events: none;
+            transition: transform 0.04s linear;
+        }
+
+        #action-zone {
+            position: absolute;
+            bottom: 28px;
+            right: 28px;
+            width: 240px;
+            height: 210px;
+            pointer-events: none;
+        }
+
+        #btn-attack {
+            position: absolute;
+            bottom: 0;
+            right: 0;
+            width: 108px;
+            height: 108px;
+            border-radius: 50%;
+            background: radial-gradient(circle at 35% 30%, #ff2a4b, #7f1d1d 80%);
+            border: 3px solid #fca5a5;
+            box-shadow: 0 6px 25px rgba(220, 38, 38, 0.6), inset 0 0 15px rgba(255, 255, 255, 0.3);
+            color: #fff;
+            pointer-events: auto;
+            cursor: pointer;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            transition: transform 0.08s, box-shadow 0.08s;
+        }
+
+        #btn-attack:active, #btn-attack.pressed {
+            transform: scale(0.9);
+            box-shadow: 0 2px 10px rgba(255, 42, 75, 0.9), inset 0 0 25px rgba(255, 255, 255, 0.6);
+        }
+
+        #btn-attack .kanji {
+            font-size: 32px;
+            font-weight: 900;
+            line-height: 1;
+            text-shadow: 0 2px 8px rgba(0,0,0,0.6);
+        }
+
+        #btn-attack .sub {
+            font-size: 10px;
+            letter-spacing: 1px;
+            margin-top: 2px;
+            color: #fef08a;
+            font-weight: 700;
+        }
+
+        #btn-jump {
+            position: absolute;
+            bottom: 118px;
+            right: 8px;
+            width: 66px;
+            height: 66px;
+            border-radius: 50%;
+            background: radial-gradient(circle at 35% 30%, #f59e0b, #92400e 85%);
+            border: 2px solid #fde68a;
+            box-shadow: 0 4px 18px rgba(245, 158, 11, 0.45);
+            color: #fff;
+            pointer-events: auto;
+            cursor: pointer;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            transition: transform 0.08s, box-shadow 0.08s;
+        }
+
+        #btn-jump:active, #btn-jump.pressed {
+            transform: scale(0.9);
+            box-shadow: 0 2px 10px rgba(251, 191, 36, 0.85);
+        }
+
+        #btn-jump .kanji {
+            font-size: 18px;
+            font-weight: 900;
+            line-height: 1.05;
+        }
+
+        #btn-jump .sub {
+            font-size: 8px;
+            letter-spacing: 1px;
+            color: #fef3c7;
+        }
+
+        #btn-skill-select {
+            position: absolute;
+            bottom: 14px;
+            right: 124px;
+            width: 78px;
+            height: 78px;
+            border-radius: 50%;
+            background: radial-gradient(circle at 35% 30%, #1e293b, #0f172a 85%);
+            border: 2px solid #38bdf8;
+            box-shadow: 0 4px 20px rgba(56, 189, 248, 0.35);
+            color: #e0f2fe;
+            pointer-events: auto;
+            cursor: pointer;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            transition: transform 0.1s, border-color 0.2s;
+        }
+
+        #btn-skill-select.active {
+            transform: scale(1.08);
+            border-color: #fde047;
+            box-shadow: 0 0 25px rgba(253, 224, 71, 0.6);
+        }
+
+        #btn-skill-select .kanji {
+            font-size: 18px;
+            font-weight: 900;
+        }
+
+        #btn-skill-select .sub {
+            font-size: 9px;
+            letter-spacing: 1px;
+            color: #7dd3fc;
+        }
+
+        #radial-menu {
+            position: fixed;
+            inset: 0;
+            pointer-events: none;
+            z-index: 25;
+            display: none;
+        }
+
+        #radial-menu.open {
+            display: block;
+        }
+
+        .radial-item {
+            position: absolute;
+            transform: translate(-50%, -50%) scale(0.8);
+            width: 76px;
+            height: 76px;
+            border-radius: 12px;
+            background: rgba(15, 23, 42, 0.88);
+            border: 2px solid rgba(148, 163, 184, 0.5);
+            box-shadow: 0 4px 18px rgba(0, 0, 0, 0.6);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            text-align: center;
+            backdrop-filter: blur(6px);
+            transition: transform 0.12s ease, background 0.12s, border-color 0.12s, box-shadow 0.12s;
+        }
+
+        .radial-item.hovered {
+            transform: translate(-50%, -50%) scale(1.18);
+            background: linear-gradient(135deg, rgba(220, 38, 38, 0.95), rgba(153, 27, 27, 0.95));
+            border-color: #fde047;
+            box-shadow: 0 0 24px rgba(253, 224, 71, 0.85);
+            z-index: 30;
+        }
+
+        .radial-item .num {
+            font-family: 'Orbitron', sans-serif;
+            font-size: 9px;
+            color: #94a3b8;
+            position: absolute;
+            top: 4px;
+            left: 6px;
+        }
+
+        .radial-item.hovered .num {
+            color: #fef08a;
+        }
+
+        .radial-item .name {
+            font-size: 13px;
+            font-weight: 900;
+            color: #fff;
+            line-height: 1.1;
+            text-shadow: 0 1px 4px rgba(0,0,0,0.8);
+        }
+
+        .radial-item .type {
+            font-size: 9px;
+            color: #7dd3fc;
+            margin-top: 2px;
+        }
+
+        .radial-item.hovered .type {
+            color: #fef08a;
+        }
+
+        #orientation-warning {
+            display: none;
+            position: fixed;
+            inset: 0;
+            background: rgba(10, 10, 18, 0.94);
+            z-index: 100;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            text-align: center;
+            padding: 24px;
+            pointer-events: auto;
+        }
+
+        @media (orientation: portrait) and (max-width: 900px) {
+            #orientation-warning {
+                display: flex;
+            }
+        }
+
+        #screen-flash {
+            position: fixed;
+            inset: 0;
+            background: #fff;
+            opacity: 0;
+            pointer-events: none;
+            z-index: 5;
+            transition: opacity 0.08s ease-out;
+        }
+
+        #cutin-text {
+            position: fixed;
+            top: 24%;
+            left: 50%;
+            transform: translate(-50%, -50%) scale(1.4);
+            font-size: clamp(28px, 6vw, 54px);
+            font-weight: 900;
+            letter-spacing: 8px;
+            color: #fff;
+            text-shadow: 0 0 20px #ff2a4b, 0 0 40px #ff2a4b, 0 4px 10px rgba(0,0,0,0.9);
+            opacity: 0;
+            pointer-events: none;
+            z-index: 15;
+            white-space: nowrap;
+            transition: opacity 0.15s, transform 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+        }
+
+        #cutin-text.show {
+            opacity: 1;
+            transform: translate(-50%, -50%) scale(1);
+        }
+
+        .pc-hint {
+            position: absolute;
+            bottom: 10px;
+            left: 50%;
+            transform: translateX(-50%);
+            font-size: 10px;
+            color: rgba(255,255,255,0.45);
+            letter-spacing: 1px;
+            white-space: nowrap;
+            font-family: 'Orbitron', sans-serif;
+        }
+        @media (hover: none) and (pointer: coarse) {
+            .pc-hint { display: none; }
+        }
+    </style>
+</head>
+<body>
+    <div id="canvas-container"></div>
+    <div id="screen-flash"></div>
+    <div id="cutin-text">一閃</div>
+
+    <div id="ui-layer">
+        <div id="hud-top-left">
+            <div class="game-title">斬・無限街</div>
+            <div class="game-subtitle">ZAN // ENDLESS CITY</div>
+        </div>
+
+        <div id="hud-top-right">
+            <div class="hud-row">
+                <div class="score-box">
+                    <div class="score-label">DESTROYED</div>
+                    <div class="score-value" id="score-val">0</div>
+                </div>
+                <button class="mute-btn" id="btn-mute" title="音声切替">
+                    <svg id="icon-sound-on" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+                        <path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path>
+                        <path d="M19.07 4.93a10 10 0 0 1 0 14.14"></path>
+                    </svg>
+                    <svg id="icon-sound-off" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="display:none;">
+                        <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+                        <line x1="23" y1="9" x2="17" y2="15"></line>
+                        <line x1="17" y1="9" x2="23" y2="15"></line>
+                    </svg>
+                </button>
+            </div>
+            <div class="active-skill-banner" id="active-skill-name">通常斬撃</div>
+        </div>
+
+        <div id="joystick-zone">
+            <div id="joystick-knob"></div>
+        </div>
+
+        <div id="action-zone">
+            <button id="btn-jump">
+                <span class="kanji">跳</span>
+                <span class="sub">無限跳躍</span>
+            </button>
+            <button id="btn-skill-select">
+                <span class="kanji">技</span>
+                <span class="sub">長押し選択</span>
+            </button>
+            <button id="btn-attack">
+                <span class="kanji">斬</span>
+                <span class="sub" id="btn-attack-sub">通常斬撃</span>
+            </button>
+        </div>
+
+        <div class="pc-hint">WASD: 移動 / SPACE: 無限ジャンプ / F・Z: 斬撃 / 1-7: 技切替 / ドラッグ: 視点</div>
+    </div>
+
+    <div id="radial-menu"></div>
+
+    <div id="orientation-warning">
+        <div style="font-size: 42px; margin-bottom: 12px;">⚔️</div>
+        <h2 style="font-size: 20px; margin: 0 0 8px 0; color: #ff4d6d;">横画面でのプレイを推奨</h2>
+        <p style="font-size: 13px; color: #cbd5e1; max-width: 300px; margin-bottom: 20px;">端末を横向きにすると快適に操作できます。</p>
+        <button id="btn-dismiss-orient" style="pointer-events: auto; background: #dc2626; color: #fff; border: none; padding: 10px 24px; border-radius: 6px; font-weight: bold; font-size: 14px;">このままプレイする</button>
+    </div>
+
+    <script>
+        /* =========================================================
+           1. 技定義 & グローバル状態
+           ========================================================= */
+        const SKILLS = [
+            { id: 0, name: '通常斬撃', type: '前方横斬り', color: 0x38bdf8, hex: '#38bdf8' },
+            { id: 1, name: '連続斬撃', type: '軸回転乱れ斬', color: 0x60a5fa, hex: '#60a5fa' },
+            { id: 2, name: '一閃',     type: '超巨大縦斬', color: 0xfef08a, hex: '#fef08a' },
+            { id: 3, name: 'ダッシュ斬', type: '長距離加減速横斬', color: 0x34d399, hex: '#34d399' },
+            { id: 4, name: '居合切り', type: '神速抜刀横切', color: 0xf43f5e, hex: '#f43f5e' },
+            { id: 5, name: '百閃',     type: '周囲全方位細断', color: 0xe879f9, hex: '#e879f9' },
+            { id: 6, name: '地裂',     type: '大地広域断裂', color: 0xf97316, hex: '#f97316' }
+        ];
+
+        let currentSkillId = 0;
+        let destroyCount = 0;
+        let isMuted = false;
+
+        /* =========================================================
+           2. Web Audio API 合成効果音システム
+           ========================================================= */
+        class SoundEngine {
+            constructor() { this.ctx = null; }
+            init() {
+                if (!this.ctx) {
+                    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+                    if (AudioCtx) this.ctx = new AudioCtx();
+                }
+                if (this.ctx && this.ctx.state === 'suspended') this.ctx.resume();
+            }
+            playSlash(pitch = 1.0, duration = 0.25) {
+                if (isMuted || !this.ctx) return;
+                const t = this.ctx.currentTime;
+                const bufSize = Math.max(1, Math.floor(this.ctx.sampleRate * duration));
+                const buf = this.ctx.createBuffer(1, bufSize, this.ctx.sampleRate);
+                const data = buf.getChannelData(0);
+                for (let i = 0; i < bufSize; i++) data[i] = Math.random() * 2 - 1;
+
+                const noise = this.ctx.createBufferSource();
+                noise.buffer = buf;
+
+                const filter = this.ctx.createBiquadFilter();
+                filter.type = 'bandpass';
+                filter.frequency.setValueAtTime(1500 * pitch, t);
+                filter.frequency.exponentialRampToValueAtTime(220 * pitch, t + duration);
+                filter.Q.value = 1.6;
+
+                const gain = this.ctx.createGain();
+                gain.gain.setValueAtTime(0.01, t);
+                gain.gain.linearRampToValueAtTime(0.45, t + 0.025);
+                gain.gain.exponentialRampToValueAtTime(0.001, t + duration);
+
+                noise.connect(filter);
+                filter.connect(gain);
+                gain.connect(this.ctx.destination);
+                noise.start(t);
+
+                const osc = this.ctx.createOscillator();
+                osc.type = 'triangle';
+                osc.frequency.setValueAtTime(2700 * pitch, t);
+                osc.frequency.exponentialRampToValueAtTime(680 * pitch, t + duration * 0.7);
+                const og = this.ctx.createGain();
+                og.gain.setValueAtTime(0.13, t);
+                og.gain.exponentialRampToValueAtTime(0.001, t + duration * 0.7);
+                osc.connect(og);
+                og.connect(this.ctx.destination);
+                osc.start(t);
+                osc.stop(t + duration);
+            }
+            playIaiDraw() {
+                if (isMuted || !this.ctx) return;
+                const t = this.ctx.currentTime;
+                const osc = this.ctx.createOscillator();
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(3400, t);
+                osc.frequency.exponentialRampToValueAtTime(1900, t + 0.32);
+                const gain = this.ctx.createGain();
+                gain.gain.setValueAtTime(0.24, t);
+                gain.gain.exponentialRampToValueAtTime(0.001, t + 0.32);
+                osc.connect(gain);
+                gain.connect(this.ctx.destination);
+                osc.start(t);
+                osc.stop(t + 0.33);
+            }
+            playBoom(intensity = 1.0) {
+                if (isMuted || !this.ctx) return;
+                const t = this.ctx.currentTime;
+                const osc = this.ctx.createOscillator();
+                osc.type = 'sawtooth';
+                osc.frequency.setValueAtTime(115, t);
+                osc.frequency.exponentialRampToValueAtTime(26, t + 0.48);
+                const filter = this.ctx.createBiquadFilter();
+                filter.type = 'lowpass';
+                filter.frequency.value = 320;
+                const gain = this.ctx.createGain();
+                gain.gain.setValueAtTime(Math.min(0.6, 0.35 * intensity), t);
+                gain.gain.exponentialRampToValueAtTime(0.001, t + 0.48);
+                osc.connect(filter);
+                filter.connect(gain);
+                gain.connect(this.ctx.destination);
+                osc.start(t);
+                osc.stop(t + 0.5);
+            }
+            playSelect() {
+                if (isMuted || !this.ctx) return;
+                const t = this.ctx.currentTime;
+                const osc = this.ctx.createOscillator();
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(880, t);
+                osc.frequency.exponentialRampToValueAtTime(1320, t + 0.08);
+                const g = this.ctx.createGain();
+                g.gain.setValueAtTime(0.15, t);
+                g.gain.exponentialRampToValueAtTime(0.001, t + 0.08);
+                osc.connect(g);
+                g.connect(this.ctx.destination);
+                osc.start(t);
+                osc.stop(t + 0.09);
+            }
+            playJump() {
+                if (isMuted || !this.ctx) return;
+                const t = this.ctx.currentTime;
+                const osc = this.ctx.createOscillator();
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(210, t);
+                osc.frequency.exponentialRampToValueAtTime(540, t + 0.14);
+                const g = this.ctx.createGain();
+                g.gain.setValueAtTime(0.14, t);
+                g.gain.exponentialRampToValueAtTime(0.001, t + 0.14);
+                osc.connect(g);
+                g.connect(this.ctx.destination);
+                osc.start(t);
+                osc.stop(t + 0.15);
+            }
+        }
+        const sfx = new SoundEngine();
+
+        /* =========================================================
+           3. 動的テクスチャ生成
+           ========================================================= */
+        function createBuildingTexture(baseColor, windowColor, litColor) {
+            const canvas = document.createElement('canvas');
+            canvas.width = 256;
+            canvas.height = 512;
+            const ctx = canvas.getContext('2d');
+
+            ctx.fillStyle = baseColor;
+            ctx.fillRect(0, 0, 256, 512);
+
+            ctx.strokeStyle = 'rgba(0,0,0,0.22)';
+            ctx.lineWidth = 2;
+            for (let y = 0; y < 512; y += 32) {
+                ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(256, y); ctx.stroke();
+            }
+
+            const cols = 4, rows = 12;
+            const padX = 14, padY = 12;
+            const w = (256 - padX * (cols + 1)) / cols;
+            const h = (512 - padY * (rows + 1)) / rows;
+
+            for (let r = 0; r < rows; r++) {
+                for (let c = 0; c < cols; c++) {
+                    const x = padX + c * (w + padX);
+                    const y = padY + r * (h + padY);
+                    ctx.fillStyle = Math.random() > 0.55 ? litColor : windowColor;
+                    ctx.fillRect(x, y, w, h);
+
+                    ctx.fillStyle = 'rgba(255,255,255,0.14)';
+                    ctx.beginPath();
+                    ctx.moveTo(x, y);
+                    ctx.lineTo(x + w * 0.65, y);
+                    ctx.lineTo(x, y + h * 0.65);
+                    ctx.fill();
+
+                    ctx.strokeStyle = 'rgba(10,15,25,0.65)';
+                    ctx.lineWidth = 2;
+                    ctx.strokeRect(x, y, w, h);
+                }
+            }
+            const tex = new THREE.CanvasTexture(canvas);
+            tex.wrapS = THREE.RepeatWrapping;
+            tex.wrapT = THREE.RepeatWrapping;
+            return tex;
+        }
+
+        function createRoadTexture() {
+            const canvas = document.createElement('canvas');
+            canvas.width = 512;
+            canvas.height = 512;
+            const ctx = canvas.getContext('2d');
+
+            ctx.fillStyle = '#232630';
+            ctx.fillRect(0, 0, 512, 512);
+
+            for (let i = 0; i < 6500; i++) {
+                const x = Math.random() * 512;
+                const y = Math.random() * 512;
+                const v = 28 + Math.random() * 34;
+                ctx.fillStyle = `rgb(${v},${v},${v+5})`;
+                ctx.fillRect(x, y, 2, 2);
+            }
+
+            ctx.fillStyle = '#475569';
+            ctx.fillRect(0, 0, 512, 68);
+            ctx.fillRect(0, 444, 512, 68);
+            ctx.fillRect(0, 0, 68, 512);
+            ctx.fillRect(444, 0, 68, 512);
+
+            ctx.fillStyle = '#e2e8f0';
+            ctx.fillRect(250, 118, 12, 72);
+            ctx.fillRect(250, 322, 12, 72);
+            ctx.fillRect(118, 250, 72, 12);
+            ctx.fillRect(322, 250, 72, 12);
+
+            for (let i = 0; i < 6; i++) {
+                const pos = 110 + i * 52;
+                ctx.fillRect(72, pos, 36, 26);
+                ctx.fillRect(404, pos, 36, 26);
+                ctx.fillRect(pos, 72, 26, 36);
+                ctx.fillRect(pos, 404, 26, 36);
+            }
+
+            const tex = new THREE.CanvasTexture(canvas);
+            tex.wrapS = THREE.RepeatWrapping;
+            tex.wrapT = THREE.RepeatWrapping;
+            return tex;
+        }
+
+        /* =========================================================
+           4. Three.js シーン初期化＆破壊不可岩盤床
+           ========================================================= */
+        const container = document.getElementById('canvas-container');
+        const scene = new THREE.Scene();
+        scene.background = new THREE.Color(0x281a2c);
+        scene.fog = new THREE.FogExp2(0x362030, 0.0075);
+
+        const camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.2, 320);
+        const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+        renderer.shadowMap.enabled = true;
+        renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+        container.appendChild(renderer.domElement);
+
+        const hemiLight = new THREE.HemisphereLight(0xffb4a2, 0x1e293b, 0.95);
+        scene.add(hemiLight);
+
+        const dirLight = new THREE.DirectionalLight(0xff8c61, 1.55);
+        dirLight.position.set(60, 80, -50);
+        dirLight.castShadow = true;
+        dirLight.shadow.mapSize.width = 1024;
+        dirLight.shadow.mapSize.height = 1024;
+        dirLight.shadow.camera.near = 10;
+        dirLight.shadow.camera.far = 220;
+        const sd = 65;
+        dirLight.shadow.camera.left = -sd;
+        dirLight.shadow.camera.right = sd;
+        dirLight.shadow.camera.top = sd;
+        dirLight.shadow.camera.bottom = -sd;
+        scene.add(dirLight);
+
+        const BEDROCK_Y = -9.0;
+        const GROUND_THICKNESS = Math.abs(BEDROCK_Y);
+        const bedrockMat = new THREE.MeshStandardMaterial({ color: 0x181018, roughness: 1.0 });
+        const bedrockMesh = new THREE.Mesh(new THREE.PlaneGeometry(1600, 1600), bedrockMat);
+        bedrockMesh.rotation.x = -Math.PI / 2;
+        bedrockMesh.position.y = BEDROCK_Y;
+        scene.add(bedrockMesh);
+
+        const roadTex = createRoadTexture();
+        const buildingMats = [
+            new THREE.MeshStandardMaterial({ map: createBuildingTexture('#334155', '#0f172a', '#fde68a'), roughness: 0.6 }),
+            new THREE.MeshStandardMaterial({ map: createBuildingTexture('#475569', '#1e293b', '#7dd3fc'), roughness: 0.5 }),
+            new THREE.MeshStandardMaterial({ map: createBuildingTexture('#52525b', '#18181b', '#fed7aa'), roughness: 0.7 }),
+            new THREE.MeshStandardMaterial({ map: createBuildingTexture('#3f3f46', '#09090b', '#fca5a5'), roughness: 0.55 })
+        ];
+
+        const cutFaceHotMat = new THREE.MeshBasicMaterial({ color: 0xff2a1a, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+        const cutFaceConcreteMat = new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.88, metalness: 0.12 });
+        const earthSideMat = new THREE.MeshStandardMaterial({ color: 0x3b2f2f, roughness: 0.98 });
+        const earthBottomMat = new THREE.MeshStandardMaterial({ color: 0x241c1c, roughness: 1.0 });
+
+        /* =========================================================
+           5. 侍キャラクター（軽い mass: 1.0 / 高い強度 strength: 9999）
+           ========================================================= */
+        const PLAYER_PHYSICS = {
+            mass: 1.0,
+            strength: 9999,
+            radius: 0.55,
+            height: 2.4
+        };
+
+        const samurai = new THREE.Group();
+        scene.add(samurai);
+
+        const bodyGroup = new THREE.Group();
+        samurai.add(bodyGroup);
+
+        const hakamaMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.8 });
+        const hakama = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.6, 1.0, 10), hakamaMat);
+        hakama.position.y = 0.65;
+        hakama.castShadow = true;
+        bodyGroup.add(hakama);
+
+        const torsoMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.7 });
+        const torso = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.85, 0.48), torsoMat);
+        torso.position.y = 1.48;
+        torso.castShadow = true;
+        bodyGroup.add(torso);
+
+        const haoriMat = new THREE.MeshStandardMaterial({ color: 0x991b1b, roughness: 0.6, side: THREE.DoubleSide });
+        const cape = new THREE.Mesh(new THREE.BoxGeometry(0.86, 0.92, 0.1), haoriMat);
+        cape.position.set(0, 1.35, 0.28);
+        cape.rotation.x = 0.25;
+        cape.castShadow = true;
+        bodyGroup.add(cape);
+
+        const obi = new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.22, 0.52), new THREE.MeshStandardMaterial({ color: 0xfef08a }));
+        obi.position.y = 1.1;
+        bodyGroup.add(obi);
+
+        const headGroup = new THREE.Group();
+        headGroup.position.y = 2.15;
+        bodyGroup.add(headGroup);
+
+        const head = new THREE.Mesh(new THREE.SphereGeometry(0.28, 12, 12), new THREE.MeshStandardMaterial({ color: 0xfde68a }));
+        headGroup.add(head);
+
+        const hatMat = new THREE.MeshStandardMaterial({ color: 0x292524, roughness: 0.9, side: THREE.DoubleSide });
+        const hat = new THREE.Mesh(new THREE.ConeGeometry(0.84, 0.36, 16), hatMat);
+        hat.position.y = 0.24;
+        hat.castShadow = true;
+        headGroup.add(hat);
+
+        const leftArmPivot = new THREE.Group();
+        leftArmPivot.position.set(-0.46, 1.75, 0);
+        bodyGroup.add(leftArmPivot);
+        const leftArmMesh = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.58, 0.2), haoriMat);
+        leftArmMesh.position.y = -0.24;
+        leftArmPivot.add(leftArmMesh);
+
+        const swordArmPivot = new THREE.Group();
+        swordArmPivot.position.set(0.46, 1.75, 0);
+        bodyGroup.add(swordArmPivot);
+
+        const armMesh = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.62, 0.22), haoriMat);
+        armMesh.position.y = -0.25;
+        swordArmPivot.add(armMesh);
+
+        const katanaGroup = new THREE.Group();
+        katanaGroup.position.set(0, -0.5, -0.1);
+        katanaGroup.rotation.x = -Math.PI / 2.2;
+        swordArmPivot.add(katanaGroup);
+
+        const handle = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 0.45, 8), new THREE.MeshStandardMaterial({ color: 0x111827 }));
+        handle.position.y = -0.1;
+        katanaGroup.add(handle);
+
+        const tsuba = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 0.03, 12), new THREE.MeshStandardMaterial({ color: 0xfbbf24, metalness: 0.8 }));
+        tsuba.position.y = 0.12;
+        katanaGroup.add(tsuba);
+
+        const bladeMat = new THREE.MeshStandardMaterial({
+            color: 0xf8fafc, metalness: 0.95, roughness: 0.08, emissive: 0x38bdf8, emissiveIntensity: 0.3
+        });
+        const blade = new THREE.Mesh(new THREE.BoxGeometry(0.035, 2.05, 0.08), bladeMat);
+        blade.position.y = 1.15;
+        katanaGroup.add(blade);
+
+        const scabbard = new THREE.Mesh(new THREE.BoxGeometry(0.07, 1.85, 0.12), new THREE.MeshStandardMaterial({ color: 0x09090b }));
+        scabbard.position.set(-0.48, 1.05, 0.15);
+        scabbard.rotation.x = Math.PI / 2.6;
+        scabbard.rotation.z = 0.15;
+        bodyGroup.add(scabbard);
+
+        /* =========================================================
+           6. クラスベースの世界オブジェクト管理（WorldObject）＆ 3D切断面分割
+           ========================================================= */
+        const MAX_DYNAMIC_OBJECTS = 170;
+        const worldObjects = [];
+        const chunks = new Map();
+        const CHUNK_SIZE = 44;
+        const GRID_RADIUS = 2;
+
+        function applyWorldSpaceUVs(geo, size, worldScale = 0.14) {
+            const uvAttr = geo.attributes.uv;
+            const posAttr = geo.attributes.position;
+            const normAttr = geo.attributes.normal;
+            if (!uvAttr || !posAttr || !normAttr) return;
+
+            for (let i = 0; i < posAttr.count; i++) {
+                const x = posAttr.getX(i) + size.x * 0.5;
+                const y = posAttr.getY(i) + size.y * 0.5;
+                const z = posAttr.getZ(i) + size.z * 0.5;
+                const nx = Math.abs(normAttr.getX(i));
+                const ny = Math.abs(normAttr.getY(i));
+                const nz = Math.abs(normAttr.getZ(i));
+
+                let u = 0, v = 0;
+                if (ny >= nx && ny >= nz) {
+                    u = x * worldScale;
+                    v = z * worldScale;
+                } else if (nx >= ny && nx >= nz) {
+                    u = z * worldScale;
+                    v = y * worldScale;
+                } else {
+                    u = x * worldScale;
+                    v = y * worldScale;
+                }
+                uvAttr.setXY(i, u, v);
+            }
+            uvAttr.needsUpdate = true;
+        }
+
+        function createSlantedBoxGeometry(size) {
+            const geo = new THREE.BoxGeometry(
+                Math.max(0.2, size.x),
+                Math.max(0.2, size.y),
+                Math.max(0.2, size.z)
+            );
+            applyWorldSpaceUVs(geo, size, 0.12);
+            return geo;
+        }
+
+        function getLocalCorners(size) {
+            const hx = size.x * 0.5, hy = size.y * 0.5, hz = size.z * 0.5;
+            return [
+                new THREE.Vector3(-hx, -hy, -hz), new THREE.Vector3( hx, -hy, -hz),
+                new THREE.Vector3(-hx, -hy,  hz), new THREE.Vector3( hx, -hy,  hz),
+                new THREE.Vector3(-hx,  hy, -hz), new THREE.Vector3( hx,  hy, -hz),
+                new THREE.Vector3(-hx,  hy,  hz), new THREE.Vector3( hx,  hy,  hz)
+            ];
+        }
+
+        // 任意の BufferGeometry（非インデックス・インデックス両対応）をローカル平面 (planePoint, planeNormal) で
+        // 正側(signedDist >= 0)と負側(signedDist <= 0)にクリップし、切断面キャップを張った2つのジオメトリを返す
+        function clipGeometryAlongPlane(sourceGeo, planePoint, planeNormal, worldScale = 0.12) {
+            const n = planeNormal.clone().normalize();
+            const d = n.dot(planePoint);
+            const eps = 1e-4;
+
+            // ソースジオメトリから三角形リストを抽出（頂点位置とUV）
+            const nonIdx = sourceGeo.index ? sourceGeo.toNonIndexed() : sourceGeo;
+            const posAttr = nonIdx.attributes.position;
+            const uvAttr = nonIdx.attributes.uv;
+
+            const triangles = [];
+            for (let i = 0; i < posAttr.count; i += 3) {
+                const p0 = new THREE.Vector3(posAttr.getX(i), posAttr.getY(i), posAttr.getZ(i));
+                const p1 = new THREE.Vector3(posAttr.getX(i + 1), posAttr.getY(i + 1), posAttr.getZ(i + 1));
+                const p2 = new THREE.Vector3(posAttr.getX(i + 2), posAttr.getY(i + 2), posAttr.getZ(i + 2));
+
+                const uv0 = uvAttr ? new THREE.Vector2(uvAttr.getX(i), uvAttr.getY(i)) : new THREE.Vector2(p0.x * worldScale, p0.y * worldScale);
+                const uv1 = uvAttr ? new THREE.Vector2(uvAttr.getX(i + 1), uvAttr.getY(i + 1)) : new THREE.Vector2(p1.x * worldScale, p1.y * worldScale);
+                const uv2 = uvAttr ? new THREE.Vector2(uvAttr.getX(i + 2), uvAttr.getY(i + 2)) : new THREE.Vector2(p2.x * worldScale, p2.y * worldScale);
+
+                const faceN = new THREE.Vector3().subVectors(p1, p0).cross(new THREE.Vector3().subVectors(p2, p0));
+                triangles.push({
+                    verts: [
+                        { pos: p0, uv: uv0 },
+                        { pos: p1, uv: uv1 },
+                        { pos: p2, uv: uv2 }
+                    ],
+                    faceNormal: faceN.lengthSq() > 1e-8 ? faceN.normalize() : new THREE.Vector3(0, 1, 0)
+                });
+            }
+
+            let minSigned = Infinity;
+            let maxSigned = -Infinity;
+            for (const tri of triangles) {
+                for (const v of tri.verts) {
+                    const sd = n.dot(v.pos) - d;
+                    if (sd < minSigned) minSigned = sd;
+                    if (sd > maxSigned) maxSigned = sd;
+                }
+            }
+
+            // 平面がオブジェクトを貫通していない（片側にしか頂点がない）場合は分割しない
+            if (minSigned >= -0.05 || maxSigned <= 0.05) {
+                if (nonIdx !== sourceGeo) nonIdx.dispose();
+                return null;
+            }
+
+            // 凸多角形ポリゴンを符号付き距離 >= 0 または <= 0 でクリップし、切断エッジの交点を返す
+            function clipPolygonSide(polyVerts, keepPositive) {
+                const out = [];
+                const cutPts = [];
+                const sign = keepPositive ? 1 : -1;
+
+                const isInside = (sd) => sign * sd >= -eps;
+                const lerpVert = (a, b, sdA, sdB) => {
+                    const denom = sdA - sdB;
+                    const t = Math.abs(denom) < 1e-7 ? 0.5 : Math.max(0, Math.min(1, sdA / denom));
+                    return {
+                        pos: new THREE.Vector3().lerpVectors(a.pos, b.pos, t),
+                        uv: new THREE.Vector2().lerpVectors(a.uv, b.uv, t)
+                    };
+                };
+
+                for (let i = 0; i < polyVerts.length; i++) {
+                    const curr = polyVerts[i];
+                    const next = polyVerts[(i + 1) % polyVerts.length];
+                    const sdCurr = n.dot(curr.pos) - d;
+                    const sdNext = n.dot(next.pos) - d;
+                    const inCurr = isInside(sdCurr);
+                    const inNext = isInside(sdNext);
+
+                    if (inCurr && inNext) {
+                        out.push(next);
+                    } else if (inCurr && !inNext) {
+                        const inter = lerpVert(curr, next, sdCurr, sdNext);
+                        out.push(inter);
+                        cutPts.push(inter.pos.clone());
+                    } else if (!inCurr && inNext) {
+                        const inter = lerpVert(curr, next, sdCurr, sdNext);
+                        cutPts.push(inter.pos.clone());
+                        out.push(inter);
+                        out.push(next);
+                    }
+                }
+                return { poly: out, cutPts };
+            }
+
+            const posSideTris = [];
+            const negSideTris = [];
+            const allCutPoints = [];
+
+            for (const tri of triangles) {
+                const resPos = clipPolygonSide(tri.verts, true);
+                for (let i = 1; i + 1 < resPos.poly.length; i++) {
+                    posSideTris.push([resPos.poly[0], resPos.poly[i], resPos.poly[i + 1]]);
+                }
+                allCutPoints.push(...resPos.cutPts);
+
+                const resNeg = clipPolygonSide(tri.verts, false);
+                for (let i = 1; i + 1 < resNeg.poly.length; i++) {
+                    negSideTris.push([resNeg.poly[0], resNeg.poly[i], resNeg.poly[i + 1]]);
+                }
+                allCutPoints.push(...resNeg.cutPts);
+            }
+
+            if (posSideTris.length === 0 || negSideTris.length === 0) {
+                if (nonIdx !== sourceGeo) nonIdx.dispose();
+                return null;
+            }
+
+            // 切断面上の交点群から外周凸輪郭を作り、法線方向に合わせてキャップ三角形を生成
+            function buildCutCapTriangles(points, capNormal) {
+                if (points.length < 3) return [];
+                const unique = [];
+                for (const p of points) {
+                    if (!unique.some(q => q.distanceToSquared(p) < 1e-4)) unique.push(p);
+                }
+                if (unique.length < 3) return [];
+
+                const center = new THREE.Vector3();
+                unique.forEach(p => center.add(p));
+                center.divideScalar(unique.length);
+
+                const ref = Math.abs(capNormal.y) < 0.9 ? new THREE.Vector3(0, 1, 0) : new THREE.Vector3(1, 0, 0);
+                const uAxis = new THREE.Vector3().crossVectors(ref, capNormal).normalize();
+                const vAxis = new THREE.Vector3().crossVectors(capNormal, uAxis).normalize();
+
+                unique.sort((a, b) => {
+                    const da = a.clone().sub(center);
+                    const db = b.clone().sub(center);
+                    return Math.atan2(da.dot(vAxis), da.dot(uAxis)) - Math.atan2(db.dot(vAxis), db.dot(uAxis));
+                });
+
+                const makeVert = (pt) => ({
+                    pos: pt.clone(),
+                    uv: new THREE.Vector2(pt.dot(uAxis) * worldScale, pt.dot(vAxis) * worldScale)
+                });
+
+                const capTris = [];
+                for (let i = 1; i + 1 < unique.length; i++) {
+                    const v0 = makeVert(unique[0]);
+                    const v1 = makeVert(unique[i]);
+                    const v2 = makeVert(unique[i + 1]);
+                    const triN = new THREE.Vector3()
+                        .subVectors(v1.pos, v0.pos)
+                        .cross(new THREE.Vector3().subVectors(v2.pos, v0.pos));
+                    if (triN.dot(capNormal) >= 0) {
+                        capTris.push([v0, v1, v2]);
+                    } else {
+                        capTris.push([v0, v2, v1]);
+                    }
+                }
+                return capTris;
+            }
+
+            const posCapTris = buildCutCapTriangles(allCutPoints, n.clone().negate());
+            const negCapTris = buildCutCapTriangles(allCutPoints, n.clone());
+
+            function assembleGeometry(sideTris, capTris) {
+                const positions = [];
+                const uvs = [];
+                // group 0: 外側面 / group 1: 切断面キャップ
+                let outerVertCount = 0;
+                let capVertCount = 0;
+
+                for (const t of sideTris) {
+                    for (const v of t) {
+                        positions.push(v.pos.x, v.pos.y, v.pos.z);
+                        uvs.push(v.uv.x, v.uv.y);
+                        outerVertCount++;
+                    }
+                }
+                for (const t of capTris) {
+                    for (const v of t) {
+                        positions.push(v.pos.x, v.pos.y, v.pos.z);
+                        uvs.push(v.uv.x, v.uv.y);
+                        capVertCount++;
+                    }
+                }
+
+                const geo = new THREE.BufferGeometry();
+                geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+                geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+                geo.computeVertexNormals();
+                geo.clearGroups();
+                if (outerVertCount > 0) geo.addGroup(0, outerVertCount, 0);
+                if (capVertCount > 0) geo.addGroup(outerVertCount, capVertCount, 1);
+
+                // 重心の平均とバウンディングサイズを計算
+                let cx = 0, cy = 0, cz = 0;
+                const vCount = positions.length / 3;
+                const bMin = new THREE.Vector3(Infinity, Infinity, Infinity);
+                const bMax = new THREE.Vector3(-Infinity, -Infinity, -Infinity);
+                for (let i = 0; i < positions.length; i += 3) {
+                    const vx = positions[i], vy = positions[i + 1], vz = positions[i + 2];
+                    cx += vx; cy += vy; cz += vz;
+                    bMin.x = Math.min(bMin.x, vx); bMin.y = Math.min(bMin.y, vy); bMin.z = Math.min(bMin.z, vz);
+                    bMax.x = Math.max(bMax.x, vx); bMax.y = Math.max(bMax.y, vy); bMax.z = Math.max(bMax.z, vz);
+                }
+                const centroid = vCount > 0 ? new THREE.Vector3(cx / vCount, cy / vCount, cz / vCount) : new THREE.Vector3();
+                const boundsSize = new THREE.Vector3(
+                    Math.max(0.2, bMax.x - bMin.x),
+                    Math.max(0.2, bMax.y - bMin.y),
+                    Math.max(0.2, bMax.z - bMin.z)
+                );
+
+                // ジオメトリの原点を重心へセンタリングし、重心オフセットを返す
+                if (vCount > 0) {
+                    geo.translate(-centroid.x, -centroid.y, -centroid.z);
+                    geo.computeBoundingBox();
+                    geo.computeBoundingSphere();
+                }
+                return { geo, centroid, boundsSize };
+            }
+
+            const posPiece = assembleGeometry(posSideTris, posCapTris);
+            const negPiece = assembleGeometry(negSideTris, negCapTris);
+
+            if (nonIdx !== sourceGeo) nonIdx.dispose();
+            return { posPiece, negPiece, planeNormal: n };
+        }
+
+        class WorldObject {
+            constructor({
+                kind = 'BUILDING',
+                status = 'STATIC',
+                position,
+                size,
+                materials,
+                geometry = null,
+                outerMat = null,
+                topMat = null,
+                chunkKey = null,
+                velocity = null,
+                rotVel = null,
+                life = Infinity,
+                hitCount = 0,
+                mass = null,
+                strength = null
+            }) {
+                this.id = WorldObject.nextId++;
+                this.kind = kind;
+                this.status = status;
+                this.size = size.clone();
+                this.halfSize = size.clone().multiplyScalar(0.5);
+                this.outerMat = outerMat;
+                this.topMat = topMat;
+                this.chunkKey = chunkKey;
+                this.life = life;
+                this.hitCount = hitCount;
+                this.lastHitTime = 0;
+                this.alive = true;
+                this.isCustomGeometry = !!geometry;
+
+                const volume = Math.max(1, size.x * size.y * size.z);
+                this.mass = mass !== null ? mass : (status === 'STATIC' ? Infinity : Math.max(18, volume * (kind === 'GROUND' ? 2.4 : 1.1)));
+                this.strength = strength !== null ? strength : (kind === 'GROUND' ? 120 : 80);
+
+                this.cuts = [];
+                this.enduredCount = 0;
+
+                this.velocity = velocity ? velocity.clone() : new THREE.Vector3();
+                this.rotVel = rotVel ? rotVel.clone() : new THREE.Vector3();
+                this.localCorners = getLocalCorners(this.size);
+
+                const geo = geometry || createSlantedBoxGeometry(this.size);
+                this.mesh = new THREE.Mesh(geo, materials);
+                this.mesh.position.copy(position);
+                this.mesh.castShadow = (kind === 'BUILDING');
+                this.mesh.receiveShadow = true;
+
+                scene.add(this.mesh);
+                worldObjects.push(this);
+            }
+
+            get pos() { return this.mesh.position; }
+
+            clearSeamMeshes() {
+                for (const c of this.cuts) {
+                    if (c.mesh) {
+                        this.mesh.remove(c.mesh);
+                        if (c.mesh.geometry) c.mesh.geometry.dispose();
+                        if (c.mesh.material) c.mesh.material.dispose();
+                    }
+                }
+                this.cuts = [];
+            }
+
+            // 現在のワールド回転を反映した最下点Yを取得（分割済みカスタムジオメトリは実頂点から算出）
+            getLowestWorldPoint() {
+                this.mesh.updateMatrixWorld();
+                let minY = Infinity;
+                const tmp = new THREE.Vector3();
+
+                if (this.isCustomGeometry && this.mesh.geometry && this.mesh.geometry.attributes.position) {
+                    const posAttr = this.mesh.geometry.attributes.position;
+                    const step = Math.max(1, Math.floor(posAttr.count / 240));
+                    for (let i = 0; i < posAttr.count; i += step) {
+                        tmp.fromBufferAttribute(posAttr, i).applyMatrix4(this.mesh.matrixWorld);
+                        if (tmp.y < minY) minY = tmp.y;
+                    }
+                } else {
+                    for (let i = 0; i < this.localCorners.length; i++) {
+                        tmp.copy(this.localCorners[i]).applyMatrix4(this.mesh.matrixWorld);
+                        if (tmp.y < minY) minY = tmp.y;
+                    }
+                }
+                if (!isFinite(minY)) minY = this.pos.y - this.halfSize.y;
+                return { minY };
+            }
+
+            remove() {
+                if (!this.alive) return;
+                this.alive = false;
+                this.clearSeamMeshes();
+                scene.remove(this.mesh);
+                this.mesh.geometry.dispose();
+            }
+        }
+        WorldObject.nextId = 1;
+
+        function purgeDeadAndCapDynamic() {
+            let dynCount = 0;
+            for (let i = worldObjects.length - 1; i >= 0; i--) {
+                const o = worldObjects[i];
+                if (!o.alive) {
+                    worldObjects.splice(i, 1);
+                    continue;
+                }
+                if (o.status === 'DYNAMIC') {
+                    dynCount++;
+                    if (dynCount > MAX_DYNAMIC_OBJECTS) {
+                        o.remove();
+                        worldObjects.splice(i, 1);
+                    }
+                }
+            }
+        }
+
+        function getChunkKey(cx, cz) { return `${cx},${cz}`; }
+
+        function makeBoxMaterials(kind, outerOrTopMat, cutFaceFlags = {}) {
+            if (kind === 'GROUND') {
+                return [
+                    cutFaceFlags.px ? cutFaceHotMat : earthSideMat,
+                    cutFaceFlags.nx ? cutFaceHotMat : earthSideMat,
+                    outerOrTopMat,
+                    earthBottomMat,
+                    cutFaceFlags.pz ? cutFaceHotMat : earthSideMat,
+                    cutFaceFlags.nz ? cutFaceHotMat : earthSideMat
+                ];
+            }
+            return [
+                cutFaceFlags.px ? cutFaceHotMat : outerOrTopMat,
+                cutFaceFlags.nx ? cutFaceHotMat : outerOrTopMat,
+                cutFaceFlags.py ? cutFaceHotMat : cutFaceConcreteMat,
+                cutFaceFlags.ny ? cutFaceHotMat : cutFaceConcreteMat,
+                cutFaceFlags.pz ? cutFaceHotMat : outerOrTopMat,
+                cutFaceFlags.nz ? cutFaceHotMat : outerOrTopMat
+            ];
+        }
+
+        function buildChunk(cx, cz) {
+            const originX = cx * CHUNK_SIZE;
+            const originZ = cz * CHUNK_SIZE;
+            const chunkKey = getChunkKey(cx, cz);
+
+            const segCount = 4;
+            const segSize = CHUNK_SIZE / segCount;
+            const groundTopMat = new THREE.MeshStandardMaterial({ map: roadTex, roughness: 0.9 });
+
+            for (let gx = 0; gx < segCount; gx++) {
+                for (let gz = 0; gz < segCount; gz++) {
+                    const lx = (gx + 0.5) * segSize - CHUNK_SIZE / 2;
+                    const lz = (gz + 0.5) * segSize - CHUNK_SIZE / 2;
+                    const mats = makeBoxMaterials('GROUND', groundTopMat, {});
+                    new WorldObject({
+                        kind: 'GROUND',
+                        status: 'STATIC',
+                        position: new THREE.Vector3(originX + lx, -GROUND_THICKNESS * 0.5, originZ + lz),
+                        size: new THREE.Vector3(segSize, GROUND_THICKNESS, segSize),
+                        materials: mats,
+                        topMat: groundTopMat,
+                        chunkKey
+                    });
+                }
+            }
+
+            const offsets = [
+                { x: -13, z: -13 }, { x: 13, z: -13 },
+                { x: -13, z: 13 },  { x: 13, z: 13 }
+            ];
+
+            offsets.forEach((off, idx) => {
+                if (cx === 0 && cz === 0 && idx < 2) return;
+                const w = 9 + Math.random() * 5;
+                const d = 9 + Math.random() * 5;
+                const h = 14 + Math.random() * 22;
+                const bMat = buildingMats[Math.floor(Math.random() * buildingMats.length)];
+                const mats = makeBoxMaterials('BUILDING', bMat, {});
+                new WorldObject({
+                    kind: 'BUILDING',
+                    status: 'STATIC',
+                    position: new THREE.Vector3(originX + off.x, h * 0.5, originZ + off.z),
+                    size: new THREE.Vector3(w, h, d),
+                    materials: mats,
+                    outerMat: bMat,
+                    chunkKey
+                });
+            });
+
+            return { cx, cz, chunkKey };
+        }
+
+        function updateChunks() {
+            const pcx = Math.round(samurai.position.x / CHUNK_SIZE);
+            const pcz = Math.round(samurai.position.z / CHUNK_SIZE);
+
+            for (const [key, data] of chunks.entries()) {
+                if (Math.abs(data.cx - pcx) > GRID_RADIUS || Math.abs(data.cz - pcz) > GRID_RADIUS) {
+                    for (let i = worldObjects.length - 1; i >= 0; i--) {
+                        if (worldObjects[i].chunkKey === key && worldObjects[i].status === 'STATIC') {
+                            worldObjects[i].remove();
+                        }
+                    }
+                    chunks.delete(key);
+                }
+            }
+
+            for (let x = pcx - GRID_RADIUS; x <= pcx + GRID_RADIUS; x++) {
+                for (let z = pcz - GRID_RADIUS; z <= pcz + GRID_RADIUS; z++) {
+                    const key = getChunkKey(x, z);
+                    if (!chunks.has(key)) {
+                        chunks.set(key, buildChunk(x, z));
+                    }
+                }
+            }
+            purgeDeadAndCapDynamic();
+        }
+        updateChunks();
+
+        /* =========================================================
+           7. 技ごとのキャラクター原点基準・破壊判定ボリューム＆切断面分割システム
+           ========================================================= */
+        const SKILL_VOLUMES = {
+            0: { name: '通常斬撃',   shape: 'fan',      center: new THREE.Vector3(0, 1.5, 0),    radius: 11.5, arc: Math.PI * 0.65, height: 1.4,  cutNormalLocal: new THREE.Vector3(0, 1, 0), power: 1.0,  cutGround: false, partialSpan: 0.65 },
+            1: { name: '連続斬撃',   shape: 'fan',      center: new THREE.Vector3(0, 1.5, 0),    radius: 12.5, arc: Math.PI * 0.72, height: 1.5,  cutNormalLocal: new THREE.Vector3(0, 1, 0), power: 1.0,  cutGround: false, partialSpan: 0.55 },
+            2: { name: '一閃',       shape: 'box',      center: new THREE.Vector3(0, 14.0, -24), size: new THREE.Vector3(1.1, 28.0, 48.0),    cutNormalLocal: new THREE.Vector3(1, 0.16, 0).normalize(), power: 1.9,  cutGround: true,  partialSpan: 1.00 },
+            3: { name: 'ダッシュ斬', shape: 'fan',      center: new THREE.Vector3(0, 1.5, -2.0), radius: 14.5, arc: Math.PI * 0.80, height: 1.6,  cutNormalLocal: new THREE.Vector3(0, 1, 0), power: 1.6,  cutGround: true,  partialSpan: 0.75 },
+            4: { name: '居合切り',   shape: 'box',      center: new THREE.Vector3(0, 1.5, -18),  size: new THREE.Vector3(11.5, 1.5, 36.0),    cutNormalLocal: new THREE.Vector3(0, 1, 0), power: 1.75, cutGround: true,  partialSpan: 0.82 },
+            5: { name: '百閃',       shape: 'cylinder', center: new THREE.Vector3(0, 4.5, 0),    radius: 11.5, height: 9.0,                     cutNormalLocal: new THREE.Vector3(0.7, 0.5, 0.5).normalize(), power: 1.35, cutGround: true, partialSpan: 0.48 },
+            6: { name: '地裂',       shape: 'radial',   center: new THREE.Vector3(0, 0.0, 0),    radius: 14.0, rays: 8, rayWidth: 1.6, height: 2.2, cutNormalLocal: new THREE.Vector3(0, 1, 0), power: 1.5,  cutGround: true,  partialSpan: 0.50 }
+        };
+
+        function isLocalPointInsideAttackVolume(localPt, objMesh, vol, qPlayer) {
+            const worldPt = localPt.clone().applyMatrix4(objMesh.matrixWorld);
+            const rel = worldPt.sub(samurai.position);
+            const invQ = qPlayer.clone().invert();
+            const p = rel.applyQuaternion(invQ);
+            const shape = vol.shape || 'box';
+
+            if (shape === 'fan') {
+                const cy = vol.center.y;
+                const hh = (vol.height || 2.0) * 0.5 + 0.6;
+                if (p.y < cy - hh || p.y > cy + hh) return false;
+                const dist = Math.hypot(p.x, p.z);
+                if (dist > vol.radius + 0.6) return false;
+                if (dist < 1.0) return true;
+                const angle = Math.abs(Math.atan2(p.x, -p.z));
+                return angle <= (vol.arc * 0.5 + 0.12);
+            } else if (shape === 'cylinder') {
+                const cy = vol.center.y;
+                const hh = (vol.height || 2.0) * 0.5 + 0.6;
+                if (p.y < cy - hh || p.y > cy + hh) return false;
+                const dist = Math.hypot(p.x - vol.center.x, p.z - vol.center.z);
+                return dist <= vol.radius + 0.6;
+            } else if (shape === 'radial') {
+                const cy = vol.center.y;
+                const hh = (vol.height || 2.2) * 0.5 + 0.4;
+                if (p.y < cy - hh || p.y > cy + hh) return false;
+                const rays = vol.rays || 8;
+                const halfRayW = (vol.rayWidth || 1.6) * 0.5 + 0.35;
+                const radius = (vol.radius || 14.0) + 0.4;
+                for (let r = 0; r < rays; r++) {
+                    const theta = (r / rays) * Math.PI * 2;
+                    const ux = Math.sin(theta), uz = -Math.cos(theta);
+                    const vx = Math.cos(theta), vz = Math.sin(theta);
+                    const along = p.x * ux + p.z * uz;
+                    const perp = Math.abs(p.x * vx + p.z * vz);
+                    if (along >= -0.4 && along <= radius && perp <= halfRayW) return true;
+                }
+                return false;
+            } else {
+                const c = vol.center;
+                const h = (vol.size || new THREE.Vector3(4, 4, 4)).clone().multiplyScalar(0.5);
+                const pad = 0.5;
+                return (
+                    p.x >= c.x - h.x - pad && p.x <= c.x + h.x + pad &&
+                    p.y >= c.y - h.y - pad && p.y <= c.y + h.y + pad &&
+                    p.z >= c.z - h.z - pad && p.z <= c.z + h.z + pad
+                );
+            }
+        }
+
+        function computeBoxPlaneIntersectionPolygon(halfSize, localPoint, localNormal) {
+            const n = localNormal.clone().normalize();
+            const d = n.dot(localPoint);
+            const hx = halfSize.x, hy = halfSize.y, hz = halfSize.z;
+
+            const corners = [
+                new THREE.Vector3(-hx, -hy, -hz), new THREE.Vector3( hx, -hy, -hz),
+                new THREE.Vector3( hx,  hy, -hz), new THREE.Vector3(-hx,  hy, -hz),
+                new THREE.Vector3(-hx, -hy,  hz), new THREE.Vector3( hx, -hy,  hz),
+                new THREE.Vector3( hx,  hy,  hz), new THREE.Vector3(-hx,  hy,  hz)
+            ];
+            const edges = [
+                [0,1],[1,2],[2,3],[3,0],
+                [4,5],[5,6],[6,7],[7,4],
+                [0,4],[1,5],[2,6],[3,7]
+            ];
+
+            const pts = [];
+            for (let i = 0; i < edges.length; i++) {
+                const a = corners[edges[i][0]];
+                const b = corners[edges[i][1]];
+                const da = n.dot(a) - d;
+                const db = n.dot(b) - d;
+                if (Math.abs(da) < 1e-4 && Math.abs(db) < 1e-4) continue;
+                if (da * db <= 0) {
+                    const t = da / (da - db);
+                    if (t >= 0 && t <= 1) {
+                        pts.push(new THREE.Vector3().lerpVectors(a, b, t));
+                    }
+                }
+            }
+
+            if (pts.length < 3) return null;
+
+            const unique = [];
+            for (const p of pts) {
+                if (!unique.some(q => q.distanceToSquared(p) < 1e-4)) unique.push(p);
+            }
+            if (unique.length < 3) return null;
+
+            const center = new THREE.Vector3();
+            unique.forEach(p => center.add(p));
+            center.divideScalar(unique.length);
+
+            const ref = Math.abs(n.y) < 0.9 ? new THREE.Vector3(0, 1, 0) : new THREE.Vector3(1, 0, 0);
+            const uAxis = new THREE.Vector3().crossVectors(ref, n).normalize();
+            const vAxis = new THREE.Vector3().crossVectors(n, uAxis).normalize();
+
+            unique.sort((p1, p2) => {
+                const d1 = p1.clone().sub(center);
+                const d2 = p2.clone().sub(center);
+                return Math.atan2(d1.dot(vAxis), d1.dot(uAxis)) - Math.atan2(d2.dot(vAxis), d2.dot(uAxis));
+            });
+
+            return { vertices: unique, center, normal: n };
+        }
+
+        function createSeamRibbonMesh(poly, normal, halfSize, objMesh, vol, qPlayer) {
+            const { vertices, center } = poly;
+            const halfBand = 0.13;
+            const outOffset = 0.05;
+            const eps = 0.04;
+
+            const clampToBox = (v) => {
+                return new THREE.Vector3(
+                    Math.max(-halfSize.x - outOffset, Math.min(halfSize.x + outOffset, v.x)),
+                    Math.max(-halfSize.y - outOffset, Math.min(halfSize.y + outOffset, v.y)),
+                    Math.max(-halfSize.z - outOffset, Math.min(halfSize.z + outOffset, v.z))
+                );
+            };
+
+            const isOnSurface = (v) => {
+                return (
+                    Math.abs(Math.abs(v.x) - halfSize.x) < eps ||
+                    Math.abs(Math.abs(v.y) - halfSize.y) < eps ||
+                    Math.abs(Math.abs(v.z) - halfSize.z) < eps
+                );
+            };
+
+            const positions = [];
+            const indices = [];
+            let vIdx = 0;
+
+            for (let i = 0; i < vertices.length; i++) {
+                const a = vertices[i];
+                const b = vertices[(i + 1) % vertices.length];
+                const mid = a.clone().add(b).multiplyScalar(0.5);
+
+                if (!isOnSurface(a) && !isOnSurface(b) && !isOnSurface(mid)) continue;
+
+                const steps = 6;
+                let segStart = null;
+                let segEnd = null;
+                const activeSubSegments = [];
+
+                for (let s = 0; s <= steps; s++) {
+                    const p = new THREE.Vector3().lerpVectors(a, b, s / steps);
+                    const inside = isLocalPointInsideAttackVolume(p, objMesh, vol, qPlayer);
+                    if (inside) {
+                        if (!segStart) segStart = p;
+                        segEnd = p;
+                    } else if (segStart && segEnd) {
+                        activeSubSegments.push([segStart, segEnd]);
+                        segStart = null;
+                        segEnd = null;
+                    }
+                }
+                if (segStart && segEnd) activeSubSegments.push([segStart, segEnd]);
+
+                for (const [sa, sb] of activeSubSegments) {
+                    if (sa.distanceToSquared(sb) < 1e-4) continue;
+                    const smid = sa.clone().add(sb).multiplyScalar(0.5);
+                    let outDir = smid.clone();
+                    if (Math.abs(Math.abs(smid.x) - halfSize.x) < eps) {
+                        outDir = new THREE.Vector3(Math.sign(smid.x) || 1, 0, 0);
+                    } else if (Math.abs(Math.abs(smid.y) - halfSize.y) < eps) {
+                        outDir = new THREE.Vector3(0, Math.sign(smid.y) || 1, 0);
+                    } else if (Math.abs(Math.abs(smid.z) - halfSize.z) < eps) {
+                        outDir = new THREE.Vector3(0, 0, Math.sign(smid.z) || 1);
+                    } else {
+                        outDir.sub(center).normalize();
+                    }
+
+                    const aOut = clampToBox(sa.clone().addScaledVector(outDir, outOffset));
+                    const bOut = clampToBox(sb.clone().addScaledVector(outDir, outOffset));
+
+                    const a1 = clampToBox(aOut.clone().addScaledVector(normal, -halfBand));
+                    const a2 = clampToBox(aOut.clone().addScaledVector(normal,  halfBand));
+                    const b1 = clampToBox(bOut.clone().addScaledVector(normal, -halfBand));
+                    const b2 = clampToBox(bOut.clone().addScaledVector(normal,  halfBand));
+
+                    positions.push(a1.x, a1.y, a1.z, a2.x, a2.y, a2.z, b2.x, b2.y, b2.z, b1.x, b1.y, b1.z);
+                    indices.push(
+                        vIdx, vIdx + 1, vIdx + 2, vIdx, vIdx + 2, vIdx + 3,
+                        vIdx, vIdx + 2, vIdx + 1, vIdx, vIdx + 3, vIdx + 2
+                    );
+                    vIdx += 4;
+                }
+            }
+
+            if (positions.length === 0) return null;
+
+            const geo = new THREE.BufferGeometry();
+            geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+            geo.setIndex(indices);
+            geo.computeVertexNormals();
+            const mat = cutFaceHotMat.clone();
+            mat.side = THREE.DoubleSide;
+            return new THREE.Mesh(geo, mat);
+        }
+
+        function isObjectHitByPlayerShape(obj, vol, qPlayer) {
+            obj.mesh.updateMatrixWorld();
+            const shape = vol.shape || 'box';
+
+            const invPlayerMat = new THREE.Matrix4().compose(samurai.position, qPlayer, new THREE.Vector3(1, 1, 1)).invert();
+            const minP = new THREE.Vector3(Infinity, Infinity, Infinity);
+            const maxP = new THREE.Vector3(-Infinity, -Infinity, -Infinity);
+            const tmp = new THREE.Vector3();
+
+            if (obj.isCustomGeometry && obj.mesh.geometry && obj.mesh.geometry.attributes.position) {
+                const posAttr = obj.mesh.geometry.attributes.position;
+                const step = Math.max(1, Math.floor(posAttr.count / 128));
+                for (let i = 0; i < posAttr.count; i += step) {
+                    tmp.fromBufferAttribute(posAttr, i).applyMatrix4(obj.mesh.matrixWorld).applyMatrix4(invPlayerMat);
+                    minP.min(tmp);
+                    maxP.max(tmp);
+                }
+            } else {
+                for (const c of obj.localCorners) {
+                    tmp.copy(c).applyMatrix4(obj.mesh.matrixWorld).applyMatrix4(invPlayerMat);
+                    minP.min(tmp);
+                    maxP.max(tmp);
+                }
+            }
+
+            if (shape === 'fan') {
+                const cy = vol.center.y;
+                const hh = vol.height * 0.5;
+                if (maxP.y < cy - hh || minP.y > cy + hh) return false;
+
+                const closestX = Math.max(minP.x, Math.min(0, maxP.x));
+                const closestZ = Math.max(minP.z, Math.min(0, maxP.z));
+                const dist = Math.hypot(closestX, closestZ);
+                if (dist > vol.radius) return false;
+                if (dist < 1.2) return true;
+                const angle = Math.abs(Math.atan2(closestX, -closestZ));
+                return angle <= (vol.arc * 0.5 + 0.18);
+            } else if (shape === 'cylinder') {
+                const cy = vol.center.y;
+                const hh = vol.height * 0.5;
+                if (maxP.y < cy - hh || minP.y > cy + hh) return false;
+                const closestX = Math.max(minP.x, Math.min(vol.center.x, maxP.x));
+                const closestZ = Math.max(minP.z, Math.min(vol.center.z, maxP.z));
+                return Math.hypot(closestX - vol.center.x, closestZ - vol.center.z) <= vol.radius;
+            } else if (shape === 'radial') {
+                const cy = vol.center.y;
+                const hh = (vol.height || 2.2) * 0.5;
+                if (maxP.y < cy - hh || minP.y > cy + hh) return false;
+                const rays = vol.rays || 8;
+                const halfRayW = (vol.rayWidth || 1.6) * 0.5;
+                const radius = vol.radius || 14.0;
+                const samples = [
+                    [minP.x, minP.z], [maxP.x, minP.z], [minP.x, maxP.z], [maxP.x, maxP.z],
+                    [(minP.x + maxP.x) * 0.5, (minP.z + maxP.z) * 0.5],
+                    [Math.max(minP.x, Math.min(0, maxP.x)), Math.max(minP.z, Math.min(0, maxP.z))]
+                ];
+                for (let r = 0; r < rays; r++) {
+                    const theta = (r / rays) * Math.PI * 2;
+                    const ux = Math.sin(theta), uz = -Math.cos(theta);
+                    const vx = Math.cos(theta), vz = Math.sin(theta);
+                    for (const [sx, sz] of samples) {
+                        const along = sx * ux + sz * uz;
+                        const perp = Math.abs(sx * vx + sz * vz);
+                        if (along >= -0.5 && along <= radius && perp <= halfRayW) return true;
+                    }
+                }
+                return false;
+            } else {
+                const c = vol.center;
+                const h = vol.size.clone().multiplyScalar(0.5);
+                return !(maxP.x < c.x - h.x || minP.x > c.x + h.x ||
+                         maxP.y < c.y - h.y || minP.y > c.y + h.y ||
+                         maxP.z < c.z - h.z || minP.z > c.z + h.z);
+            }
+        }
+
+        // 切断面に合わせて実際に2つへ分割する
+        function splitObjectByPlane(obj, planePointLocal, planeNormalLocal, slashDir, power = 1.0, keepFirstStatic = true, holdBlast = false) {
+            if (!obj.alive) return null;
+
+            const clipped = clipGeometryAlongPlane(obj.mesh.geometry, planePointLocal, planeNormalLocal, 0.12);
+            if (!clipped) return null;
+
+            const { posPiece, negPiece, planeNormal } = clipped;
+            const minSpan = Math.min(posPiece.boundsSize.x, posPiece.boundsSize.y, posPiece.boundsSize.z);
+            const minSpanNeg = Math.min(negPiece.boundsSize.x, negPiece.boundsSize.y, negPiece.boundsSize.z);
+            if (Math.max(posPiece.boundsSize.x, posPiece.boundsSize.y, posPiece.boundsSize.z) < 0.45 ||
+                Math.max(negPiece.boundsSize.x, negPiece.boundsSize.y, negPiece.boundsSize.z) < 0.45) {
+                posPiece.geo.dispose();
+                negPiece.geo.dispose();
+                return null;
+            }
+
+            obj.mesh.updateMatrixWorld();
+            const posWorld = posPiece.centroid.clone().applyMatrix4(obj.mesh.matrixWorld);
+            const negWorld = negPiece.centroid.clone().applyMatrix4(obj.mesh.matrixWorld);
+            const worldNormal = planeNormal.clone().transformDirection(obj.mesh.matrixWorld).normalize();
+
+            // 切断面が開いて見えるように法線方向にわずかに離す
+            const gap = 0.14;
+            posWorld.addScaledVector(worldNormal, gap);
+            negWorld.addScaledVector(worldNormal, -gap);
+
+            const baseMat = obj.kind === 'GROUND' ? obj.topMat : (obj.outerMat || buildingMats[0]);
+            const cutMat = cutFaceConcreteMat;
+            const matsPos = [baseMat, cutMat];
+            const matsNeg = [baseMat, cutMat];
+
+            const isOrigStatic = (obj.status === 'STATIC');
+            const chunkKey = obj.chunkKey;
+            const kind = obj.kind;
+            const hitCount = obj.hitCount + 1;
+            const prevVel = obj.velocity.clone();
+            const prevRotVel = obj.rotVel.clone();
+            const prevQuat = obj.mesh.quaternion.clone();
+            const prevLife = obj.life;
+
+            obj.remove();
+
+            if (isOrigStatic) {
+                destroyCount++;
+                document.getElementById('score-val').textContent = destroyCount.toLocaleString();
+            }
+
+            // 地面（GROUND）のSTATIC片を分割してDYNAMIC化する場合、岩盤床より下に埋まらないよう調整
+            if (kind === 'GROUND') {
+                const minYPos = BEDROCK_Y + posPiece.boundsSize.y * 0.5 + 0.2;
+                const minYNeg = BEDROCK_Y + negPiece.boundsSize.y * 0.5 + 0.2;
+                if (posWorld.y < minYPos) posWorld.y = minYPos;
+                if (negWorld.y < minYNeg) negWorld.y = minYNeg;
+            }
+
+            // どちらか一方（より大きな/安定した側）をSTATIC維持できる条件なら維持し、もう一方（および両方）を分割・分離
+            const posVolume = posPiece.boundsSize.x * posPiece.boundsSize.y * posPiece.boundsSize.z;
+            const negVolume = negPiece.boundsSize.x * negPiece.boundsSize.y * negPiece.boundsSize.z;
+            const posIsLarger = posVolume >= negVolume;
+
+            const statusPos = (isOrigStatic && keepFirstStatic && posIsLarger && minSpan >= 1.2) ? 'STATIC' : 'DYNAMIC';
+            const statusNeg = (isOrigStatic && keepFirstStatic && !posIsLarger && minSpanNeg >= 1.2) ? 'STATIC' : 'DYNAMIC';
+
+            const blastBase = (9.5 + Math.random() * 4.5) * Math.min(2.0, power);
+            const velPos = (statusPos === 'DYNAMIC')
+                ? (holdBlast
+                    ? prevVel.clone().multiplyScalar(0.5).add(new THREE.Vector3(0, 0.4, 0))
+                    : prevVel.clone().addScaledVector(worldNormal, blastBase * 0.75).add(new THREE.Vector3(
+                        slashDir.x * blastBase * 0.45,
+                        (kind === 'GROUND' ? 5.5 : 4.2 + Math.random() * 4.5) * Math.min(1.6, power),
+                        slashDir.z * blastBase * 0.45
+                    )))
+                : new THREE.Vector3();
+
+            const velNeg = (statusNeg === 'DYNAMIC')
+                ? (holdBlast
+                    ? prevVel.clone().multiplyScalar(0.5).add(new THREE.Vector3(0, 0.4, 0))
+                    : prevVel.clone().addScaledVector(worldNormal, -blastBase * 0.75).add(new THREE.Vector3(
+                        slashDir.x * blastBase * 0.45,
+                        (kind === 'GROUND' ? 6.0 : 4.8 + Math.random() * 5.0) * Math.min(1.6, power),
+                        slashDir.z * blastBase * 0.45
+                    )))
+                : new THREE.Vector3();
+
+            const rotPos = (statusPos === 'DYNAMIC' && !holdBlast)
+                ? prevRotVel.clone().add(new THREE.Vector3((Math.random()-0.5)*3.6, (Math.random()-0.5)*3.6, (Math.random()-0.5)*3.6))
+                : new THREE.Vector3();
+            const rotNeg = (statusNeg === 'DYNAMIC' && !holdBlast)
+                ? prevRotVel.clone().add(new THREE.Vector3((Math.random()-0.5)*3.6, (Math.random()-0.5)*3.6, (Math.random()-0.5)*3.6))
+                : new THREE.Vector3();
+
+            const objPos = new WorldObject({
+                kind,
+                status: statusPos,
+                position: posWorld,
+                size: posPiece.boundsSize,
+                materials: matsPos,
+                geometry: posPiece.geo,
+                outerMat: obj.outerMat,
+                topMat: obj.topMat,
+                chunkKey,
+                velocity: velPos,
+                rotVel: rotPos,
+                life: statusPos === 'DYNAMIC' ? Math.min(prevLife, 16.0) : Infinity,
+                hitCount
+            });
+            if (statusPos === 'DYNAMIC' || !isOrigStatic) {
+                objPos.mesh.quaternion.copy(prevQuat);
+            }
+
+            const objNeg = new WorldObject({
+                kind,
+                status: statusNeg,
+                position: negWorld,
+                size: negPiece.boundsSize,
+                materials: matsNeg,
+                geometry: negPiece.geo,
+                outerMat: obj.outerMat,
+                topMat: obj.topMat,
+                chunkKey,
+                velocity: velNeg,
+                rotVel: rotNeg,
+                life: statusNeg === 'DYNAMIC' ? Math.min(prevLife, 16.0) : Infinity,
+                hitCount
+            });
+            if (statusNeg === 'DYNAMIC' || !isOrigStatic) {
+                objNeg.mesh.quaternion.copy(prevQuat);
+            }
+
+            spawnSparks(posWorld.clone().lerp(negWorld, 0.5), 12, kind === 'GROUND' ? 0xf97316 : 0xff7733);
+            return [objPos, objNeg];
+        }
+
+        function applyVolumeCutToObject(obj, volCenterLocal, volSizeLocal, cutAxis, power = 1.0, keepFirstStatic = true, holdBlast = false, cutOpts = {}) {
+            if (!obj.alive) return;
+
+            const {
+                partialSpan = 0.65,
+                maxCutsBeforeSplit = 4,
+                skillVol = null,
+                cutNormalLocal = null
+            } = cutOpts;
+
+            const qPlayer = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), samurai.rotation.y);
+            const vol = skillVol || { shape: 'box', center: volCenterLocal, size: volSizeLocal };
+
+            if (!isObjectHitByPlayerShape(obj, vol, qPlayer)) return;
+
+            const planePointWorld = vol.center.clone().applyQuaternion(qPlayer).add(samurai.position);
+            let localN = cutNormalLocal ? cutNormalLocal.clone() : (vol.cutNormalLocal ? vol.cutNormalLocal.clone() : null);
+            if (!localN) {
+                if (cutAxis === 'x') localN = new THREE.Vector3(1, 0, 0);
+                else if (cutAxis === 'z') localN = new THREE.Vector3(0, 0, 1);
+                else localN = new THREE.Vector3(0, 1, 0);
+            }
+            const planeNormalWorld = localN.normalize().applyQuaternion(qPlayer).normalize();
+
+            obj.mesh.updateMatrixWorld();
+            const invObjMat = new THREE.Matrix4().copy(obj.mesh.matrixWorld).invert();
+            const planePointLocal = planePointWorld.clone().applyMatrix4(invObjMat);
+            const invObjRot = new THREE.Quaternion().copy(obj.mesh.quaternion).invert();
+            const planeNormalLocal = planeNormalWorld.clone().applyQuaternion(invObjRot).normalize();
+
+            const poly = computeBoxPlaneIntersectionPolygon(obj.halfSize, planePointLocal, planeNormalLocal);
+            if (!poly) return;
+
+            const seamMesh = createSeamRibbonMesh(poly, planeNormalLocal, obj.halfSize, obj.mesh, vol, qPlayer);
+            if (seamMesh) {
+                obj.mesh.add(seamMesh);
+                obj.cuts.push({
+                    planePos: poly.center.clone(),
+                    mesh: seamMesh
+                });
+            }
+            obj.enduredCount = obj.cuts.length;
+
+            const worldHitPos = poly.center.clone().applyMatrix4(obj.mesh.matrixWorld);
+            spawnSparks(worldHitPos, 8, obj.kind === 'GROUND' ? 0xf97316 : 0xff5533);
+
+            // 切断面が建物を貫通して繋がる場合（または即分割指定・複数回切り込みが繋がった場合）に実際の3D分割を実行
+            const ENABLE_ACTUAL_CARVE_SPLIT = true;
+            const shouldSplit = (partialSpan >= 0.99) || (obj.cuts.length >= Math.max(1, Math.round(maxCutsBeforeSplit * (1.05 - partialSpan * 0.6))));
+            if (shouldSplit && ENABLE_ACTUAL_CARVE_SPLIT) {
+                const fwd = getSamuraiForward();
+                splitObjectByPlane(obj, planePointLocal, planeNormalLocal, fwd, power, keepFirstStatic, holdBlast);
+            }
+        }
+
+        const slashEffects = [];
+        const sparksList = [];
+
+        function getSamuraiForward() {
+            return new THREE.Vector3(0, 0, -1).applyAxisAngle(new THREE.Vector3(0, 1, 0), samurai.rotation.y).normalize();
+        }
+
+        function applySlashInCorridor(origin, fwd, length, halfWidth, axis, options = {}) {
+            const { power = 1.0, keepFirstStatic = true, cutGround = true, holdBlast = false, isFinalHit = true, skillId = currentSkillId, customVolume = null } = options;
+            const now = performance.now();
+            const vol = customVolume || SKILL_VOLUMES[skillId] || {
+                center: new THREE.Vector3(0, 1.5, -length * 0.5),
+                size: new THREE.Vector3(halfWidth * 2, axis === 'y' ? 2.2 : 18.0, length)
+            };
+
+            const targets = [];
+            for (let i = 0; i < worldObjects.length; i++) {
+                const o = worldObjects[i];
+                if (!o.alive) continue;
+                if (o.kind === 'GROUND' && !cutGround) continue;
+                if (o.status === 'DYNAMIC' && now - o.lastHitTime < 25) continue;
+                o.lastHitTime = now;
+                targets.push(o);
+            }
+
+            targets.forEach(o => {
+                applyVolumeCutToObject(o, vol.center, vol.size || new THREE.Vector3(halfWidth * 2, 2.0, length), axis, power, keepFirstStatic, holdBlast && !isFinalHit, {
+                    partialSpan: vol.partialSpan !== undefined ? vol.partialSpan : 0.65,
+                    skillVol: vol,
+                    cutNormalLocal: vol.cutNormalLocal
+                });
+            });
+            purgeDeadAndCapDynamic();
+        }
+
+        /* =========================================================
+           8. 斬撃エフェクト
+           ========================================================= */
+        function spawnSlashWave(localPos, axisRollAngle, scaleX, scaleY, colorHex, speedForward = 38, duration = 0.28) {
+            samurai.updateMatrixWorld();
+            const fwd = getSamuraiForward();
+            const worldPos = localPos.clone().applyMatrix4(samurai.matrixWorld);
+
+            const arc = Math.PI * 0.92;
+            const geo = new THREE.TorusGeometry(3.8, 0.24, 8, 28, arc);
+            geo.rotateZ(Math.PI * 0.5 + arc * 0.5);
+
+            const mat = new THREE.MeshBasicMaterial({
+                color: colorHex,
+                transparent: true,
+                opacity: 0.98,
+                side: THREE.DoubleSide,
+                blending: THREE.AdditiveBlending
+            });
+            const mesh = new THREE.Mesh(geo, mat);
+            mesh.position.copy(worldPos);
+
+            const qYaw = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), samurai.rotation.y);
+            const qRoll = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, -1), axisRollAngle);
+            const qFlat = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), Math.PI / 2);
+
+            mesh.quaternion.copy(qYaw).multiply(qRoll).multiply(qFlat);
+            mesh.scale.set(scaleX, scaleY, 1);
+            scene.add(mesh);
+
+            slashEffects.push({
+                mesh,
+                vel: fwd.clone().multiplyScalar(speedForward),
+                life: duration,
+                maxLife: duration,
+                grow: 1.5
+            });
+        }
+
+        function spawnSlashLine(startWorld, endWorld, colorHex, thickness = 0.16, duration = 0.28) {
+            const dist = startWorld.distanceTo(endWorld);
+            if (dist < 0.05) return;
+            const geo = new THREE.CylinderGeometry(thickness * 0.4, thickness, dist, 6);
+            const mat = new THREE.MeshBasicMaterial({
+                color: colorHex, transparent: true, opacity: 1, blending: THREE.AdditiveBlending
+            });
+            const mesh = new THREE.Mesh(geo, mat);
+            mesh.position.copy(startWorld).add(endWorld).multiplyScalar(0.5);
+            mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), endWorld.clone().sub(startWorld).normalize());
+            scene.add(mesh);
+            slashEffects.push({ mesh, vel: new THREE.Vector3(), life: duration, maxLife: duration, grow: 0.05 });
+        }
+
+        function spawnSparks(pos, count, colorHex) {
+            const mat = new THREE.MeshBasicMaterial({ color: colorHex, transparent: true });
+            const geo = new THREE.BoxGeometry(0.24, 0.24, 0.24);
+            for (let i = 0; i < count; i++) {
+                const m = new THREE.Mesh(geo, mat);
+                m.position.copy(pos);
+                scene.add(m);
+                sparksList.push({
+                    mesh: m,
+                    vel: new THREE.Vector3((Math.random()-0.5)*26, Math.random()*16, (Math.random()-0.5)*26),
+                    life: 0.38 + Math.random() * 0.35
+                });
+            }
+        }
+
+        /* =========================================================
+           9. 演出・モーション・無限ジャンプ・ダッシュ物理ステート
+           ========================================================= */
+        let shakeIntensity = 0;
+        let hitstopTimer = 0;
+        let attackAnimTimer = 0;
+        let attackAnimDuration = 0.3;
+        let attackAnimType = 'none';
+        let isBusy = false;
+
+        let playerVy = 0;
+        let isGrounded = true;
+        const GRAVITY = -34.0;
+        const JUMP_VELOCITY = 14.5;
+
+        let dashState = {
+            active: false,
+            elapsed: 0,
+            duration: 0.78,
+            maxSpeed: 54.0,
+            dir: new THREE.Vector3(0, 0, -1),
+            slashed: false
+        };
+
+        const screenFlash = document.getElementById('screen-flash');
+        const cutinEl = document.getElementById('cutin-text');
+        let cutinTimeout = null;
+
+        function triggerCutin(text, colorHex) {
+            cutinEl.textContent = text;
+            cutinEl.style.textShadow = `0 0 20px ${colorHex}, 0 0 40px ${colorHex}, 0 4px 10px rgba(0,0,0,0.9)`;
+            cutinEl.classList.add('show');
+            clearTimeout(cutinTimeout);
+            cutinTimeout = setTimeout(() => cutinEl.classList.remove('show'), 480);
+        }
+
+        function triggerFlash(opacity = 0.45) {
+            screenFlash.style.opacity = opacity;
+            setTimeout(() => { screenFlash.style.opacity = '0'; }, 70);
+        }
+
+        function startMotion(type, duration) {
+            attackAnimType = type;
+            attackAnimDuration = duration;
+            attackAnimTimer = duration;
+        }
+
+        function triggerJump() {
+            sfx.init();
+            if (!dashState.active) {
+                playerVy = JUMP_VELOCITY;
+                isGrounded = false;
+                sfx.playJump();
+            }
+        }
+
+        /* =========================================================
+           10. 7種類の斬撃アクション実行ロジック
+           ========================================================= */
+        function executeAttack() {
+            sfx.init();
+            if (isBusy || dashState.active) return;
+
+            const skill = SKILLS[currentSkillId];
+            const fwd = getSamuraiForward();
+
+            switch (currentSkillId) {
+                case 0:
+                    isBusy = true;
+                    setTimeout(() => { isBusy = false; }, 240);
+                    sfx.playSlash(1.0, 0.22);
+                    startMotion('slash_h', 0.26);
+                    spawnSlashWave(new THREE.Vector3(0, 1.55, -2.8), 0.08, 1.35, 1.35, skill.color, 38, 0.24);
+                    applySlashInCorridor(samurai.position, fwd, 14, 6.8, 'y', {
+                        power: 1.0, keepFirstStatic: true, cutGround: false, holdBlast: false, isFinalHit: true
+                    });
+                    if (shakeIntensity < 0.35) shakeIntensity = 0.35;
+                    break;
+
+                case 1:
+                    triggerCutin('連続斬撃', skill.hex);
+                    isBusy = true;
+                    const count = 6;
+                    for (let i = 0; i < count; i++) {
+                        const isLast = (i === count - 1);
+                        setTimeout(() => {
+                            const curFwd = getSamuraiForward();
+                            sfx.playSlash(1.05 + i * 0.1, 0.18);
+                            const axisAngle = Math.random() * Math.PI * 2;
+                            const isVerticalish = Math.abs(Math.sin(axisAngle)) > 0.65;
+                            startMotion(isVerticalish ? 'slash_v' : 'slash_h', 0.15);
+                            spawnSlashWave(
+                                new THREE.Vector3((Math.random()-0.5)*1.8, 1.5 + (Math.random()-0.5)*0.8, -2.8),
+                                axisAngle, 1.45, 1.45, skill.color, 54, 0.26
+                            );
+                            const splitAxis = isVerticalish ? 'x' : 'y';
+                            const rotN = new THREE.Vector3(Math.sin(axisAngle), Math.cos(axisAngle), 0).normalize();
+                            applySlashInCorridor(samurai.position, curFwd, 14, 6.0, splitAxis, {
+                                power: isLast ? 1.55 : 1.0,
+                                keepFirstStatic: !isLast,
+                                cutGround: isLast,
+                                holdBlast: !isLast,
+                                isFinalHit: isLast,
+                                customVolume: {
+                                    shape: 'fan',
+                                    center: new THREE.Vector3(0, 1.5, 0),
+                                    radius: 12.5,
+                                    arc: Math.PI * 0.72,
+                                    height: isVerticalish ? 10.0 : 1.6,
+                                    cutNormalLocal: rotN,
+                                    partialSpan: 0.55
+                                }
+                            });
+                            shakeIntensity = Math.max(shakeIntensity, isLast ? 0.9 : 0.35);
+                            if (isLast) isBusy = false;
+                        }, i * 85);
+                    }
+                    break;
+
+                case 2:
+                    triggerCutin('一閃', skill.hex);
+                    isBusy = true;
+                    startMotion('slash_v', 0.44);
+                    setTimeout(() => {
+                        const curFwd = getSamuraiForward();
+                        triggerFlash(0.55);
+                        sfx.playSlash(0.55, 0.45);
+                        sfx.playBoom(1.0);
+                        const rollAngle = Math.PI / 2 + (Math.random() - 0.5) * 0.35;
+                        spawnSlashWave(new THREE.Vector3(0, 2.4, -3.5), rollAngle, 3.8, 3.2, skill.color, 80, 0.45);
+                        const splitAxis = Math.abs(curFwd.x) > Math.abs(curFwd.z) ? 'z' : 'x';
+                        const isDiagonal = Math.random() < 0.65;
+                        const diagNormal = isDiagonal
+                            ? new THREE.Vector3(1, (Math.random() < 0.5 ? 1 : -1) * (0.35 + Math.random() * 0.45), (Math.random() - 0.5) * 0.4).normalize()
+                            : new THREE.Vector3(1, 0, 0);
+                        applySlashInCorridor(samurai.position, curFwd, 48, 11.0, splitAxis, {
+                            power: 1.85,
+                            keepFirstStatic: true,
+                            cutGround: true,
+                            holdBlast: false,
+                            isFinalHit: true,
+                            customVolume: {
+                                shape: 'box',
+                                center: new THREE.Vector3(0, 14.0, -24),
+                                size: new THREE.Vector3(1.4, 28.0, 48.0),
+                                cutNormalLocal: diagNormal,
+                                partialSpan: 1.0
+                            }
+                        });
+                        shakeIntensity = 1.2;
+                        hitstopTimer = 0.08;
+                        isBusy = false;
+                    }, 110);
+                    break;
+
+                case 3:
+                    triggerCutin('ダッシュ斬', skill.hex);
+                    sfx.playSlash(1.15, 0.28);
+                    startMotion('dash_run', 0.8);
+                    dashState = {
+                        active: true, elapsed: 0, duration: 0.78, maxSpeed: 54.0, dir: fwd.clone(), slashed: false
+                    };
+                    break;
+
+                case 4:
+                    triggerCutin('居合切り', skill.hex);
+                    sfx.playIaiDraw();
+                    startMotion('iai_stance', 0.32);
+                    isBusy = true;
+                    setTimeout(() => {
+                        const curFwd = getSamuraiForward();
+                        triggerFlash(0.65);
+                        sfx.playSlash(1.85, 0.35);
+                        sfx.playBoom(1.0);
+                        startMotion('iai_cut', 0.34);
+                        const startPos = samurai.position.clone();
+                        const travelDist = 36;
+                        const endPos = startPos.clone().addScaledVector(curFwd, travelDist);
+                        const slightTilt = (Math.random() - 0.5) * 0.36;
+                        spawnSlashWave(new THREE.Vector3(0, 1.5, -4), slightTilt, 2.8, 1.8, skill.color, 45, 0.35);
+                        const iaiNormal = new THREE.Vector3(0, 1, slightTilt * 0.5).normalize();
+                        applySlashInCorridor(startPos, curFwd, travelDist + 4, 10.5, 'y', {
+                            power: 1.75,
+                            keepFirstStatic: true,
+                            cutGround: true,
+                            holdBlast: false,
+                            isFinalHit: true,
+                            customVolume: {
+                                shape: 'box',
+                                center: new THREE.Vector3(0, 1.5, -18),
+                                size: new THREE.Vector3(11.5, 1.5, 36.0),
+                                cutNormalLocal: iaiNormal,
+                                partialSpan: 1.0
+                            }
+                        });
+                        samurai.position.copy(endPos);
+                        updateChunks();
+                        shakeIntensity = 1.15;
+                        hitstopTimer = 0.08;
+                        isBusy = false;
+                    }, 300);
+                    break;
+
+                case 5:
+                    triggerCutin('百閃', skill.hex);
+                    sfx.playIaiDraw();
+                    startMotion('iai_stance', 0.22);
+                    isBusy = true;
+                    const hyakuBursts = 8;
+                    setTimeout(() => {
+                        for (let step = 0; step < hyakuBursts; step++) {
+                            const isFinalStep = (step === hyakuBursts - 1);
+                            setTimeout(() => {
+                                triggerFlash(isFinalStep ? 0.65 : 0.2);
+                                sfx.playSlash(1.25 + step * 0.12, 0.24);
+                                startMotion('hyakusen', 0.18);
+                                const center = samurai.position.clone();
+                                const radius = 12.0;
+
+                                for (let i = 0; i < 6; i++) {
+                                    const az = (step / hyakuBursts) * Math.PI * 2 + (i / 6) * Math.PI * 2;
+                                    const el = (Math.random() - 0.35) * Math.PI * 0.7;
+                                    const rStart = 0.8 + Math.random() * 2.5;
+                                    const rEnd = 5.5 + Math.random() * (radius - 5.5);
+                                    const p1 = new THREE.Vector3(
+                                        center.x + Math.cos(az) * Math.cos(el) * rStart,
+                                        center.y + 1.2 + Math.sin(el) * rStart,
+                                        center.z + Math.sin(az) * Math.cos(el) * rStart
+                                    );
+                                    const p2 = new THREE.Vector3(
+                                        center.x + Math.cos(az) * Math.cos(el) * rEnd,
+                                        center.y + 1.2 + Math.sin(el) * rEnd,
+                                        center.z + Math.sin(az) * Math.cos(el) * rEnd
+                                    );
+                                    spawnSlashLine(p1, p2, skill.color, 0.14, 0.28);
+                                }
+
+                                const burstYaw = (step * Math.PI * 0.65) + (Math.random() - 0.5) * 0.4;
+                                const normalVec = new THREE.Vector3(
+                                    Math.cos(burstYaw) * (step % 2 === 0 ? 1 : 0.35),
+                                    (step % 3 === 1) ? 0.85 : 0.25,
+                                    Math.sin(burstYaw) * (step % 2 === 0 ? 1 : 0.35)
+                                ).normalize();
+
+                                const omniVol = {
+                                    shape: 'fan',
+                                    center: new THREE.Vector3(0, 1.8 + (step % 3) * 1.4, 0),
+                                    radius: radius,
+                                    arc: Math.PI * 0.95,
+                                    height: 7.5,
+                                    cutNormalLocal: normalVec,
+                                    partialSpan: isFinalStep ? 1.0 : 0.5
+                                };
+
+                                const splitAxis = ['x', 'y', 'z'][step % 3];
+                                for (let k = 0; k < worldObjects.length; k++) {
+                                    const o = worldObjects[k];
+                                    if (!o.alive) continue;
+                                    if (o.kind === 'GROUND' && !isFinalStep) continue;
+                                    applyVolumeCutToObject(o, omniVol.center, new THREE.Vector3(radius * 2, 7.5, radius * 2), splitAxis, isFinalStep ? 1.55 : 1.0, !isFinalStep, !isFinalStep, {
+                                        partialSpan: omniVol.partialSpan,
+                                        skillVol: omniVol,
+                                        cutNormalLocal: normalVec
+                                    });
+                                }
+                                purgeDeadAndCapDynamic();
+
+                                if (isFinalStep) {
+                                    sfx.playBoom(1.1);
+                                    shakeIntensity = 1.4;
+                                    hitstopTimer = 0.07;
+                                    isBusy = false;
+                                } else {
+                                    shakeIntensity = Math.max(shakeIntensity, 0.32);
+                                }
+                            }, step * 65);
+                        }
+                    }, 180);
+                    break;
+
+                case 6:
+                    triggerCutin('地裂', skill.hex);
+                    isBusy = true;
+                    startMotion('slam', 0.45);
+                    triggerFlash(0.45);
+                    sfx.playBoom(1.25);
+                    sfx.playSlash(0.5, 0.45);
+                    const gCenter = samurai.position.clone();
+                    const footY = gCenter.y;
+                    const fissVol = SKILL_VOLUMES[6];
+                    const rays = fissVol.rays || 8;
+                    const gRadius = fissVol.radius || 14.0;
+                    const cutDepth = 10.0;
+
+                    for (let r = 0; r < rays; r++) {
+                        const theta = (r / rays) * Math.PI * 2;
+                        const ux = Math.sin(theta);
+                        const uz = -Math.cos(theta);
+                        const startPt = new THREE.Vector3(gCenter.x + ux * 0.2, footY + 0.08, gCenter.z + uz * 0.2);
+                        const endPt = new THREE.Vector3(gCenter.x + ux * gRadius, footY + 0.08, gCenter.z + uz * gRadius);
+                        spawnSlashLine(startPt, endPt, skill.color, 0.24, 0.52);
+                    }
+
+                    const planeCount = Math.max(1, Math.floor(rays / 2));
+                    for (let r = 0; r < planeCount; r++) {
+                        const theta = (r / rays) * Math.PI * 2;
+                        const radialNormal = new THREE.Vector3(Math.cos(theta), 0, Math.sin(theta)).normalize();
+                        const rayVol = {
+                            shape: 'cylinder',
+                            center: new THREE.Vector3(0, -cutDepth * 0.5 + 0.4, 0),
+                            radius: gRadius,
+                            height: cutDepth + 0.8,
+                            cutNormalLocal: radialNormal,
+                            partialSpan: 1.0
+                        };
+                        const splitAxis = Math.abs(radialNormal.x) >= Math.abs(radialNormal.z) ? 'x' : 'z';
+                        for (let k = 0; k < worldObjects.length; k++) {
+                            const o = worldObjects[k];
+                            if (!o.alive) continue;
+                            applyVolumeCutToObject(o, rayVol.center, new THREE.Vector3(gRadius * 2, rayVol.height, gRadius * 2), splitAxis, 1.5, false, false, {
+                                partialSpan: 1.0,
+                                skillVol: rayVol,
+                                cutNormalLocal: radialNormal
+                            });
+                        }
+                    }
+                    purgeDeadAndCapDynamic();
+                    spawnSparks(new THREE.Vector3(gCenter.x, footY + 0.3, gCenter.z), 28, 0xf97316);
+                    shakeIntensity = 1.65;
+                    hitstopTimer = 0.08;
+                    setTimeout(() => { isBusy = false; }, 320);
+                    break;
+            }
+        }
+
+        function finishDashSlash() {
+            const skill = SKILLS[3];
+            const fwd = getSamuraiForward();
+            sfx.playSlash(0.85, 0.32);
+            sfx.playBoom(0.85);
+            startMotion('dash_slash_h', 0.32);
+            spawnSlashWave(new THREE.Vector3(0, 1.55, -2.8), 0.05, 2.3, 1.9, skill.color, 44, 0.32);
+            const dashTilt = (Math.random() - 0.5) * 0.45;
+            applySlashInCorridor(samurai.position, fwd, 18, 10.0, 'y', {
+                power: 1.6,
+                keepFirstStatic: true,
+                cutGround: true,
+                holdBlast: false,
+                isFinalHit: true,
+                customVolume: {
+                    shape: 'fan',
+                    center: new THREE.Vector3(0, 1.5, -2.0),
+                    radius: 14.5,
+                    arc: Math.PI * 0.80,
+                    height: 2.2,
+                    cutNormalLocal: new THREE.Vector3(dashTilt, 1, 0).normalize(),
+                    partialSpan: 1.0
+                }
+            });
+            shakeIntensity = 0.9;
+            hitstopTimer = 0.05;
+        }
+
+        /* =========================================================
+           11. 操作系（バーチャルパッド、無限ジャンプ、カメラ、ラジアル）
+           ========================================================= */
+        const joystickZone = document.getElementById('joystick-zone');
+        const joystickKnob = document.getElementById('joystick-knob');
+        let joyActive = false, joyId = null;
+        let joyOrigin = { x: 0, y: 0 };
+        let joyVec = { x: 0, y: 0 };
+
+        joystickZone.addEventListener('pointerdown', (e) => {
+            e.stopPropagation();
+            sfx.init();
+            joyActive = true; joyId = e.pointerId;
+            const rect = joystickZone.getBoundingClientRect();
+            joyOrigin = { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
+            joystickZone.setPointerCapture(e.pointerId);
+            updateJoystick(e.clientX, e.clientY);
+        });
+        joystickZone.addEventListener('pointermove', (e) => {
+            if (!joyActive || e.pointerId !== joyId) return;
+            updateJoystick(e.clientX, e.clientY);
+        });
+        function endJoystick(e) {
+            if (e.pointerId !== joyId) return;
+            joyActive = false; joyId = null; joyVec = { x: 0, y: 0 };
+            joystickKnob.style.transform = 'translate(0px, 0px)';
+        }
+        joystickZone.addEventListener('pointerup', endJoystick);
+        joystickZone.addEventListener('pointercancel', endJoystick);
+
+        function updateJoystick(cx, cy) {
+            const maxR = 44;
+            let dx = cx - joyOrigin.x, dy = cy - joyOrigin.y;
+            const dist = Math.hypot(dx, dy);
+            if (dist > maxR) { dx = (dx / dist) * maxR; dy = (dy / dist) * maxR; }
+            joyVec.x = dx / maxR; joyVec.y = dy / maxR;
+            joystickKnob.style.transform = `translate(${dx}px, ${dy}px)`;
+        }
+
+        let camYaw = 0, camPitch = 0.34, camDragId = null, lastCamPos = { x: 0, y: 0 };
+        window.addEventListener('pointerdown', (e) => {
+            if (e.target.closest('#joystick-zone, #btn-attack, #btn-jump, #btn-skill-select, #btn-mute, #orientation-warning')) return;
+            sfx.init();
+            camDragId = e.pointerId;
+            lastCamPos = { x: e.clientX, y: e.clientY };
+        });
+        window.addEventListener('pointermove', (e) => {
+            if (e.pointerId !== camDragId) return;
+            const dx = e.clientX - lastCamPos.x, dy = e.clientY - lastCamPos.y;
+            lastCamPos = { x: e.clientX, y: e.clientY };
+            camYaw -= dx * 0.0065;
+            camPitch = Math.max(0.12, Math.min(0.95, camPitch + dy * 0.005));
+        });
+        window.addEventListener('pointerup', (e) => { if (e.pointerId === camDragId) camDragId = null; });
+
+        const btnJump = document.getElementById('btn-jump');
+        btnJump.addEventListener('pointerdown', (e) => { e.stopPropagation(); btnJump.classList.add('pressed'); triggerJump(); });
+        btnJump.addEventListener('pointerup', () => btnJump.classList.remove('pressed'));
+        btnJump.addEventListener('pointercancel', () => btnJump.classList.remove('pressed'));
+
+        const btnAttack = document.getElementById('btn-attack');
+        btnAttack.addEventListener('pointerdown', (e) => { e.stopPropagation(); btnAttack.classList.add('pressed'); executeAttack(); });
+        btnAttack.addEventListener('pointerup', () => btnAttack.classList.remove('pressed'));
+        btnAttack.addEventListener('pointercancel', () => btnAttack.classList.remove('pressed'));
+
+        const btnSkillSelect = document.getElementById('btn-skill-select');
+        const radialMenu = document.getElementById('radial-menu');
+        const radialItems = [];
+        let radialActive = false, radialPointerId = null, hoveredSkillId = currentSkillId;
+
+        SKILLS.forEach((s) => {
+            const el = document.createElement('div');
+            el.className = 'radial-item';
+            el.innerHTML = `<span class="num">${s.id + 1}</span><div class="name">${s.name}</div><div class="type">${s.type}</div>`;
+            radialMenu.appendChild(el);
+            radialItems.push(el);
+        });
+
+        function selectSkill(id) {
+            currentSkillId = id;
+            const s = SKILLS[id];
+            document.getElementById('active-skill-name').textContent = s.name;
+            document.getElementById('btn-attack-sub').textContent = s.name;
+            bladeMat.emissive.setHex(s.color);
+            sfx.playSelect();
+        }
+        function layoutRadialMenu(cx, cy) {
+            const clampedR = Math.max(120, Math.min(185, Math.min(window.innerWidth, window.innerHeight) * 0.34));
+            const startAngle = Math.PI * 0.98, endAngle = Math.PI * 1.48;
+            radialItems.forEach((el, i) => {
+                const t = i / (SKILLS.length - 1);
+                const angle = startAngle + (endAngle - startAngle) * t;
+                const x = cx + Math.cos(angle) * clampedR, y = cy + Math.sin(angle) * clampedR;
+                el.style.left = `${x}px`; el.style.top = `${y}px`; el.dataset.cx = x; el.dataset.cy = y;
+            });
+        }
+        btnSkillSelect.addEventListener('pointerdown', (e) => {
+            e.stopPropagation(); sfx.init();
+            radialActive = true; radialPointerId = e.pointerId;
+            btnSkillSelect.classList.add('active'); radialMenu.classList.add('open');
+            const rect = btnSkillSelect.getBoundingClientRect();
+            layoutRadialMenu(rect.left + rect.width / 2, rect.top + rect.height / 2);
+            hoveredSkillId = currentSkillId; highlightRadial(e.clientX, e.clientY);
+            btnSkillSelect.setPointerCapture(e.pointerId);
+        });
+        btnSkillSelect.addEventListener('pointermove', (e) => {
+            if (!radialActive || e.pointerId !== radialPointerId) return;
+            highlightRadial(e.clientX, e.clientY);
+        });
+        function highlightRadial(px, py) {
+            let bestId = currentSkillId, minDist = 75;
+            radialItems.forEach((el, idx) => {
+                const d = Math.hypot(px - parseFloat(el.dataset.cx), py - parseFloat(el.dataset.cy));
+                if (d < minDist) { minDist = d; bestId = idx; }
+            });
+            hoveredSkillId = bestId;
+            radialItems.forEach((el, idx) => el.classList.toggle('hovered', idx === hoveredSkillId));
+        }
+        function closeRadial(e) {
+            if (!radialActive || e.pointerId !== radialPointerId) return;
+            radialActive = false; radialPointerId = null;
+            btnSkillSelect.classList.remove('active'); radialMenu.classList.remove('open');
+            selectSkill(hoveredSkillId);
+        }
+        btnSkillSelect.addEventListener('pointerup', closeRadial);
+        btnSkillSelect.addEventListener('pointercancel', closeRadial);
+
+        const keys = {};
+        window.addEventListener('keydown', (e) => {
+            keys[e.code] = true;
+            if (e.code === 'Space') { e.preventDefault(); triggerJump(); }
+            if (e.code === 'KeyF' || e.code === 'KeyZ') { e.preventDefault(); executeAttack(); }
+            if (e.key >= '1' && e.key <= '7') selectSkill(parseInt(e.key) - 1);
+        });
+        window.addEventListener('keyup', (e) => { keys[e.code] = false; });
+
+        document.getElementById('btn-mute').addEventListener('click', () => {
+            isMuted = !isMuted;
+            document.getElementById('icon-sound-on').style.display = isMuted ? 'none' : 'block';
+            document.getElementById('icon-sound-off').style.display = isMuted ? 'block' : 'none';
+        });
+        document.getElementById('btn-dismiss-orient').addEventListener('click', () => {
+            document.getElementById('orientation-warning').style.display = 'none';
+        });
+
+        /* =========================================================
+           12. 重さ・強度・転がり安定面を含めた物理衝突解決
+           ========================================================= */
+        function resolvePlayerAndObjectCollisions() {
+            let supportTopY = BEDROCK_Y;
+            const pPos = samurai.position;
+            const pr = PLAYER_PHYSICS.radius;
+            const ph = PLAYER_PHYSICS.height;
+
+            for (let i = 0; i < worldObjects.length; i++) {
+                const o = worldObjects[i];
+                if (!o.alive) continue;
+
+                o.mesh.updateMatrixWorld();
+                const box = new THREE.Box3().setFromObject(o.mesh);
+                const hw = (box.max.x - box.min.x) * 0.5;
+                const hh = (box.max.y - box.min.y) * 0.5;
+                const hd = (box.max.z - box.min.z) * 0.5;
+                const cx = (box.min.x + box.max.x) * 0.5;
+                const dz = pPos.z - (box.min.z + box.max.z) * 0.5;
+                const dx = pPos.x - cx;
+                const topY = box.max.y;
+                const botY = box.min.y;
+
+                if (Math.abs(dx) < hw + pr && Math.abs(dz) < hd + pr) {
+                    const landTol = Math.max(0.85, Math.abs(playerVy * 0.06));
+                    if (pPos.y >= topY - landTol && pPos.y <= topY + 0.45 && playerVy <= 1.0) {
+                        if (topY > supportTopY) supportTopY = topY;
+                    }
+                    else if (o.status === 'DYNAMIC' && botY >= pPos.y + ph - 0.9 && botY <= pPos.y + ph + 0.65 && o.velocity.y <= 0.2) {
+                        if (PLAYER_PHYSICS.strength > o.mass * 0.1) {
+                            o.pos.y = pPos.y + ph + hh;
+                            o.velocity.y = Math.max(0, playerVy);
+                            o.velocity.x *= 0.85;
+                            o.velocity.z *= 0.85;
+                            o.rotVel.multiplyScalar(0.75);
+                        }
+                    }
+                    else if (pPos.y < topY - 0.25 && pPos.y + ph > botY + 0.2) {
+                        const penX = (hw + pr) - Math.abs(dx);
+                        const penZ = (hd + pr) - Math.abs(dz);
+                        const totalInvMass = (1 / PLAYER_PHYSICS.mass) + (o.status === 'STATIC' ? 0 : 1 / o.mass);
+                        const pShare = (1 / PLAYER_PHYSICS.mass) / totalInvMass;
+                        const oShare = o.status === 'STATIC' ? 0 : (1 / o.mass) / totalInvMass;
+
+                        if (penX < penZ) {
+                            const push = dx >= 0 ? penX : -penX;
+                            pPos.x += push * pShare;
+                            if (oShare > 0) {
+                                o.pos.x -= push * oShare;
+                                o.velocity.x += (dx >= 0 ? -1 : 1) * 1.4 * oShare;
+                            }
+                        } else {
+                            const push = dz >= 0 ? penZ : -penZ;
+                            pPos.z += push * pShare;
+                            if (oShare > 0) {
+                                o.pos.z -= push * oShare;
+                                o.velocity.z += (dz >= 0 ? -1 : 1) * 1.4 * oShare;
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (pPos.y <= supportTopY) {
+                pPos.y = supportTopY;
+                if (playerVy < 0) playerVy = 0;
+                isGrounded = true;
+            } else {
+                isGrounded = false;
+            }
+        }
+
+        const clock = new THREE.Clock();
+        let walkTime = 0;
+
+        function animate() {
+            requestAnimationFrame(animate);
+            let dt = Math.min(clock.getDelta(), 0.05);
+
+            if (hitstopTimer > 0) {
+                hitstopTimer -= dt;
+                renderer.render(scene, camera);
+                return;
+            }
+
+            if (!dashState.active) {
+                playerVy += GRAVITY * dt;
+                samurai.position.y += playerVy * dt;
+            }
+
+            if (dashState.active) {
+                dashState.elapsed += dt;
+                const progress = Math.min(1, dashState.elapsed / dashState.duration);
+                const speedFactor = Math.sin(progress * Math.PI) * (1.3 - progress * 0.5);
+                const curSpeed = dashState.maxSpeed * Math.max(0.15, speedFactor);
+                samurai.position.addScaledVector(dashState.dir, curSpeed * dt);
+                bodyGroup.rotation.x = 0.34 * (1 - progress * 0.35);
+                cape.rotation.x = 0.78;
+                updateChunks();
+
+                if (progress >= 1 && !dashState.slashed) {
+                    dashState.slashed = true;
+                    dashState.active = false;
+                    finishDashSlash();
+                }
+            } else {
+                let moveX = joyVec.x, moveZ = joyVec.y;
+                if (keys['KeyW'] || keys['ArrowUp']) moveZ -= 1;
+                if (keys['KeyS'] || keys['ArrowDown']) moveZ += 1;
+                if (keys['KeyA'] || keys['ArrowLeft']) moveX -= 1;
+                if (keys['KeyD'] || keys['ArrowRight']) moveX += 1;
+
+                const moveLen = Math.hypot(moveX, moveZ);
+                if (moveLen > 0.05 && !isBusy) {
+                    const nx = moveX / Math.max(1, moveLen), nz = moveZ / Math.max(1, moveLen);
+                    const speed = 15.5;
+                    const sinY = Math.sin(camYaw), cosY = Math.cos(camYaw);
+                    const vx = (nx * cosY + nz * sinY) * speed;
+                    const vz = (-nx * sinY + nz * cosY) * speed;
+                    samurai.position.x += vx * dt;
+                    samurai.position.z += vz * dt;
+                    samurai.rotation.y = Math.atan2(-vx, -vz);
+
+                    walkTime += dt * 13;
+                    bodyGroup.position.y = isGrounded ? Math.abs(Math.sin(walkTime)) * 0.14 : 0;
+                    bodyGroup.rotation.x = 0.14;
+                    cape.rotation.x = 0.38 + Math.sin(walkTime) * 0.08;
+                    updateChunks();
+                } else {
+                    bodyGroup.position.y *= 0.85;
+                    bodyGroup.rotation.x *= 0.85;
+                    cape.rotation.x += (0.22 - cape.rotation.x) * 0.15;
+                }
+            }
+
+            const MAX_LIN_SPEED = 75.0;
+            const MAX_ANG_SPEED = 6.5;
+            const restitution = 0.22;
+
+            for (let i = worldObjects.length - 1; i >= 0; i--) {
+                const o = worldObjects[i];
+                if (!o.alive || o.status !== 'DYNAMIC') continue;
+
+                o.life -= dt;
+                if (o.life <= 0) {
+                    o.remove();
+                    continue;
+                }
+
+                o.velocity.y += GRAVITY * dt;
+                if (o.velocity.length() > MAX_LIN_SPEED) {
+                    o.velocity.setLength(MAX_LIN_SPEED);
+                }
+
+                o.rotVel.multiplyScalar(Math.pow(0.65, dt));
+                if (o.rotVel.length() > MAX_ANG_SPEED) {
+                    o.rotVel.setLength(MAX_ANG_SPEED);
+                }
+
+                o.pos.addScaledVector(o.velocity, dt);
+                o.mesh.rotation.x += o.rotVel.x * dt;
+                o.mesh.rotation.y += o.rotVel.y * dt;
+                o.mesh.rotation.z += o.rotVel.z * dt;
+            }
+
+            const dynList = worldObjects.filter(o => o.alive && o.status === 'DYNAMIC');
+            for (let i = 0; i < dynList.length; i++) {
+                const a = dynList[i];
+                const radA = Math.max(a.halfSize.x, a.halfSize.y, a.halfSize.z) * 0.82;
+                for (let j = i + 1; j < dynList.length; j++) {
+                    const b = dynList[j];
+                    const radB = Math.max(b.halfSize.x, b.halfSize.y, b.halfSize.z) * 0.82;
+
+                    const delta = new THREE.Vector3().subVectors(b.pos, a.pos);
+                    const dist = delta.length();
+                    const minDist = radA + radB;
+                    if (dist > 1e-5 && dist < minDist) {
+                        const normal = delta.clone().divideScalar(dist);
+                        const overlap = minDist - dist;
+                        const invMassA = 1 / Math.max(2, a.mass);
+                        const invMassB = 1 / Math.max(2, b.mass);
+                        const invMassSum = invMassA + invMassB;
+
+                        a.pos.addScaledVector(normal, -overlap * (invMassA / invMassSum) * 0.65);
+                        b.pos.addScaledVector(normal,  overlap * (invMassB / invMassSum) * 0.65);
+
+                        const relVel = new THREE.Vector3().subVectors(b.velocity, a.velocity);
+                        const velAlongNormal = relVel.dot(normal);
+                        if (velAlongNormal < 0) {
+                            const jImpulse = (-(1 + restitution) * velAlongNormal) / invMassSum;
+                            const impulseVec = normal.clone().multiplyScalar(jImpulse);
+                            a.velocity.addScaledVector(impulseVec, -invMassA);
+                            b.velocity.addScaledVector(impulseVec,  invMassB);
+
+                            const spinScale = Math.min(0.6, Math.abs(velAlongNormal) * 0.015);
+                            a.rotVel.x += (-normal.z) * spinScale * Math.min(1, invMassA * 30.0);
+                            a.rotVel.z += ( normal.x) * spinScale * Math.min(1, invMassA * 30.0);
+                            b.rotVel.x += ( normal.z) * spinScale * Math.min(1, invMassB * 30.0);
+                            b.rotVel.z += (-normal.x) * spinScale * Math.min(1, invMassB * 30.0);
+                            if (a.rotVel.length() > MAX_ANG_SPEED) a.rotVel.setLength(MAX_ANG_SPEED);
+                            if (b.rotVel.length() > MAX_ANG_SPEED) b.rotVel.setLength(MAX_ANG_SPEED);
+                        }
+                    }
+                }
+            }
+
+            for (let i = 0; i < dynList.length; i++) {
+                const o = dynList[i];
+                if (!o.alive) continue;
+
+                let floorY = BEDROCK_Y;
+                for (let j = 0; j < worldObjects.length; j++) {
+                    const s = worldObjects[j];
+                    if (!s.alive || s.status !== 'STATIC') continue;
+
+                    const dx = o.pos.x - s.pos.x;
+                    const dz = o.pos.z - s.pos.z;
+                    const sTop = s.pos.y + s.halfSize.y;
+                    const sBot = s.pos.y - s.halfSize.y;
+                    const effHalfX = s.halfSize.x + o.halfSize.x * 0.75;
+                    const effHalfZ = s.halfSize.z + o.halfSize.z * 0.75;
+
+                    if (Math.abs(dx) < effHalfX && Math.abs(dz) < effHalfZ) {
+                        if (o.pos.y >= sTop - 0.5) {
+                            if (sTop > floorY) floorY = sTop;
+                        } else if (o.pos.y > sBot && o.pos.y < sTop) {
+                            const penX = effHalfX - Math.abs(dx);
+                            const penZ = effHalfZ - Math.abs(dz);
+                            if (penX < penZ) {
+                                o.pos.x += dx >= 0 ? penX : -penX;
+                                if ((dx >= 0 && o.velocity.x < 0) || (dx < 0 && o.velocity.x > 0)) {
+                                    o.velocity.x *= -restitution;
+                                }
+                            } else {
+                                o.pos.z += dz >= 0 ? penZ : -penZ;
+                                if ((dz >= 0 && o.velocity.z < 0) || (dz < 0 && o.velocity.z > 0)) {
+                                    o.velocity.z *= -restitution;
+                                }
+                            }
+                        }
+                    }
+                }
+
+                const { minY } = o.getLowestWorldPoint();
+                if (minY < floorY) {
+                    const pen = floorY - minY;
+                    o.pos.y += pen;
+                    if (o.velocity.y < 0) {
+                        o.velocity.y = Math.abs(o.velocity.y) > 1.5 ? -o.velocity.y * restitution : 0;
+                    }
+                    o.velocity.x *= 0.88;
+                    o.velocity.z *= 0.88;
+                    o.rotVel.multiplyScalar(0.75);
+                    if (o.rotVel.lengthSq() < 0.002) o.rotVel.set(0, 0, 0);
+                }
+            }
+
+            resolvePlayerAndObjectCollisions();
+
+            if (attackAnimTimer > 0) {
+                attackAnimTimer -= dt;
+                const p = 1 - Math.max(0, attackAnimTimer / attackAnimDuration);
+                if (attackAnimType === 'slash_h') {
+                    bodyGroup.rotation.y = 0.45 - p * 0.9;
+                    swordArmPivot.rotation.set(0.15, -1.7 + p * 3.2, 1.35);
+                    leftArmPivot.rotation.set(-0.3, 0.2, -0.3);
+                } else if (attackAnimType === 'slash_v') {
+                    const pitch = p < 0.35 ? (-2.6 + (p / 0.35) * 0.6) : (-2.0 + ((p - 0.35) / 0.65) * 3.1);
+                    bodyGroup.rotation.x = p < 0.35 ? -0.15 : p * 0.38;
+                    swordArmPivot.rotation.set(pitch, 0.1, 0.05);
+                    leftArmPivot.rotation.set(-0.6, 0.15, -0.2);
+                } else if (attackAnimType === 'dash_run') {
+                    bodyGroup.rotation.y = -0.35;
+                    swordArmPivot.rotation.set(-0.4, -0.8, 1.1);
+                    leftArmPivot.rotation.set(-0.5, 0.4, -0.25);
+                } else if (attackAnimType === 'dash_slash_h') {
+                    bodyGroup.rotation.y = 0.55 - p * 1.1;
+                    swordArmPivot.rotation.set(0.1, -1.8 + p * 3.5, 1.45);
+                } else if (attackAnimType === 'iai_stance') {
+                    bodyGroup.position.y = -0.35; bodyGroup.rotation.y = -0.5; headGroup.rotation.y = 0.5;
+                    swordArmPivot.rotation.set(0.25, 0.85, -0.35); leftArmPivot.rotation.set(-0.45, 0.6, -0.2);
+                } else if (attackAnimType === 'iai_cut') {
+                    bodyGroup.position.y = -0.15; bodyGroup.rotation.y = 0.65; headGroup.rotation.y = -0.4;
+                    swordArmPivot.rotation.set(0.15, -1.5, 1.3);
+                } else if (attackAnimType === 'hyakusen') {
+                    bodyGroup.rotation.y += dt * 28;
+                    swordArmPivot.rotation.set(-0.5 + Math.sin(p * 20) * 0.8, p * 12, 1.2);
+                } else if (attackAnimType === 'slam') {
+                    bodyGroup.position.y = p < 0.3 ? 0.15 : -0.32;
+                    bodyGroup.rotation.x = p < 0.3 ? -0.1 : 0.42;
+                    swordArmPivot.rotation.set(p < 0.3 ? (-1.2 - p * 3) : -2.35, 0, -0.1);
+                    leftArmPivot.rotation.set(-0.7, 0.2, -0.3);
+                }
+            } else {
+                bodyGroup.rotation.y += (0 - bodyGroup.rotation.y) * 0.18;
+                headGroup.rotation.y += (0 - headGroup.rotation.y) * 0.18;
+                swordArmPivot.rotation.x += (0.2 - swordArmPivot.rotation.x) * 0.18;
+                swordArmPivot.rotation.y += (0.1 - swordArmPivot.rotation.y) * 0.18;
+                swordArmPivot.rotation.z += (-0.2 - swordArmPivot.rotation.z) * 0.18;
+                leftArmPivot.rotation.x += (0.1 - leftArmPivot.rotation.x) * 0.18;
+                leftArmPivot.rotation.y += (0 - leftArmPivot.rotation.y) * 0.18;
+                leftArmPivot.rotation.z += (0.15 - leftArmPivot.rotation.z) * 0.18;
+            }
+
+            for (let i = slashEffects.length - 1; i >= 0; i--) {
+                const e = slashEffects[i];
+                e.life -= dt;
+                e.mesh.position.addScaledVector(e.vel, dt);
+                e.mesh.material.opacity = Math.max(0, e.life / e.maxLife);
+                if (e.grow > 0.2) e.mesh.scale.multiplyScalar(1 + dt * e.grow);
+                if (e.life <= 0) { scene.remove(e.mesh); slashEffects.splice(i, 1); }
+            }
+
+            for (let i = sparksList.length - 1; i >= 0; i--) {
+                const sp = sparksList[i];
+                sp.life -= dt;
+                sp.vel.y -= 24 * dt;
+                sp.mesh.position.addScaledVector(sp.vel, dt);
+                if (sp.life <= 0) { scene.remove(sp.mesh); sparksList.splice(i, 1); }
+            }
+
+            const camDist = 11.5;
+            const targetPos = new THREE.Vector3(
+                samurai.position.x + Math.sin(camYaw) * Math.cos(camPitch) * camDist,
+                samurai.position.y + 2.4 + Math.sin(camPitch) * camDist,
+                samurai.position.z + Math.cos(camYaw) * Math.cos(camPitch) * camDist
+            );
+            camera.position.lerp(targetPos, 0.16);
+
+            if (shakeIntensity > 0.01) {
+                camera.position.x += (Math.random() - 0.5) * shakeIntensity;
+                camera.position.y += (Math.random() - 0.5) * shakeIntensity;
+                shakeIntensity *= 0.86;
+            } else {
+                shakeIntensity = 0;
+            }
+
+            camera.lookAt(samurai.position.x, samurai.position.y + 1.8, samurai.position.z);
+            dirLight.position.set(samurai.position.x + 50, 75, samurai.position.z - 40);
+            dirLight.target = samurai;
+
+            renderer.render(scene, camera);
+        }
+
+        window.addEventListener('resize', () => {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        });
+
+        window.onload = function () {
+            animate();
+        };
+    </script>
+</body>
+</html>
